@@ -1,0 +1,64 @@
+@echo off
+REM ---------------------------------------------------------------------------
+REM  CIVITAS - offline capture with Godot Movie Maker
+REM
+REM  record.cmd [mode] [seed] [camera] [speed] [seconds]
+REM    mode    h = 1920x1080 60fps (YouTube)      [default]
+REM            v = 1080x1920 60fps (Shorts/Reels)
+REM            p = 1280x720  30fps (quick preview)
+REM    seed    simulation seed, same seed = same city      [default 1337]
+REM    camera  0 free, 1 follow, 2 orbit, 3 director       [default 3]
+REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
+REM    seconds clip length in seconds, 0 = until you quit  [default 60]
+REM
+REM  Examples:
+REM    record.cmd                       REM 60s 1080p, director camera, seed 1337
+REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
+REM    record.cmd v 7 1 2 30            REM vertical short, follows a citizen
+REM ---------------------------------------------------------------------------
+setlocal enabledelayedexpansion
+
+REM Point this at your Godot 4.4 executable, or leave "godot" if it is on PATH.
+set GODOT="C:\Users\Ahoura\Desktop\Godot_v4.4-stable_win64.exe"
+
+set MODE=%1
+if "%MODE%"=="" set MODE=h
+set SEED=%2
+if "%SEED%"=="" set SEED=1337
+set CAM=%3
+if "%CAM%"=="" set CAM=3
+set SPEED=%4
+if "%SPEED%"=="" set SPEED=2
+set SECS=%5
+if "%SECS%"=="" set SECS=60
+
+set RES=1920x1080
+set FPS=60
+if /I "%MODE%"=="v" (
+  set RES=1080x1920
+  set FPS=60
+)
+if /I "%MODE%"=="p" (
+  set RES=1280x720
+  set FPS=30
+)
+
+set PROJ=%~dp0
+if "%PROJ:~-1%"=="\" set PROJ=%PROJ:~0,-1%
+set OUTDIR=%PROJ%\recordings
+if not exist "%OUTDIR%" mkdir "%OUTDIR%"
+set OUTFILE=%OUTDIR%\city_%MODE%_s%SEED%_cam%CAM%.avi
+
+set QUITARG=
+if not "%SECS%"=="0" (
+  set /a FRAMES=%SECS%*%FPS%
+  set QUITARG=--quit-after !FRAMES!
+)
+
+echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%
+echo Output: %OUTFILE%
+%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED%
+
+echo.
+echo Done. File: %OUTFILE%
+endlocal

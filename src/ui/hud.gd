@@ -1,0 +1,624 @@
+class_name Hud
+extends CanvasLayer
+## Dark technical HUD built in code: top bar, event feed, inspector, charts, report and event panels.
+
+signal speed_requested(index: int)
+signal action_requested(action: String)
+signal event_requested(type: String)
+
+const SPEED_LABELS := ["II", "1x", "2x", "5x", "10x"]
+
+# Past-tense verbs so the feed reads as sentences instead of event codes.
+const VERBS := {
+	"eat": "ate", "eat_out": "ate out", "buy_food": "bought food", "hired": "got hired",
+	"lost_job": "lost the job", "quit_job": "quit the job", "changed_job": "changed job",
+	"wage_cut": "cut wages at", "wage_raised": "raised wages at", "important_purchase": "made a big purchase",
+	"low_funds": "ran low on money", "rent_arrears": "fell behind on rent", "wages_unpaid": "could not pay wages",
+	"stock_depleted": "ran out of stock", "stock_restored": "restocked", "conflict_escalated": "argued with",
+	"first_friendship": "made a first friend", "friendship_formed": "became friends with",
+	"friendship_ended": "lost a friend", "rivalry": "became rivals with",
+	"theft_caught": "was caught stealing", "took_food_unpaid": "took food without paying",
+	"helped_friend": "helped a friend", "hunger_crisis": "is starving", "died": "died",
+	"building_fire": "fire broke out", "mayor_elected": "was elected mayor",
+	"fell_in_love": "fell in love with", "broke_up": "broke up with",
+	"event_started": "started", "event_ended": "ended", "day_ended": "day ended",
+}
+
+var world: World
+var root: Control
+var time_label: Label
+var chips: Dictionary = {}
+var speed_buttons: Array = []
+var feed: RichTextLabel
+var feed_lines: Array = []
+var inspector_box: VBoxContainer
+var inspector_panel: PanelContainer
+var chart: MiniChart
+var chart_panel: PanelContainer
+var report_panel: PanelContainer
+var report_text: RichTextLabel
+var events_panel: PanelContainer
+var toast_box: VBoxContainer
+var day_card: PanelContainer
+var day_card_box: VBoxContainer
+var _day_highlights: Array = []
+var banner: Label
+var selected_citizen: int = -1
+var selected_building: int = -1
+var _timer: Timer
+
+
+func _ready() -> void:
+	layer = 10
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiTheme.make()
+	add_child(root)
+	_build_top_bar()
+	_build_control_bar()
+	_build_feed()
+	_build_inspector()
+	_build_chart()
+	_build_report()
+	_build_events_panel()
+	_build_day_card()
+	_build_toasts()
+	_timer = Timer.new()
+	_timer.wait_time = 0.25
+	_timer.autostart = true
+	_timer.timeout.connect(refresh)
+	add_child(_timer)
+
+
+func set_world(w: World) -> void:
+	if world != null and world.event_logged.is_connected(_on_event):
+		world.event_logged.disconnect(_on_event)
+	world = w
+	world.event_logged.connect(_on_event)
+	feed_lines.clear()
+	feed.text = ""
+	_day_highlights.clear()
+	if day_card != null:
+		day_card.visible = false
+	selected_citizen = -1
+	selected_building = -1
+	refresh()
+
+
+# ------------------------------------------------------------------ construction
+func _build_top_bar() -> void:
+	var p := PanelContainer.new()
+	root.add_child(p)
+	p.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	p.offset_left = 14
+	p.offset_right = -14
+	p.offset_top = 12
+	p.offset_bottom = 100
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color("#101d22", 0.96), Color("#36564c"), 16, 12, 1))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	p.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	var mark := UiTheme.label("◈", 27, UiTheme.ACCENT)
+	h.add_child(mark)
+	var brand := VBoxContainer.new()
+	brand.add_theme_constant_override("separation", 0)
+	brand.add_child(UiTheme.label("C I V I T A S", 17, Color("#f4f1df")))
+	brand.add_child(UiTheme.label("شهر زنده  ·  هر شهروند، یک داستان", 10, Color("#9ab6a7")))
+	h.add_child(brand)
+	h.add_child(VSeparator.new())
+	time_label = UiTheme.label("روز ۱  ·  ۰۶:۰۰", 15, Color("#f2d28a"))
+	time_label.custom_minimum_size = Vector2(175, 0)
+	h.add_child(time_label)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(spacer)
+	for key in ["pop", "jobs", "money", "food", "treasury", "mood"]:
+		var l := UiTheme.label("", 11, UiTheme.TEXT)
+		l.add_theme_color_override("font_color", Color("#d8e7dc"))
+		h.add_child(l)
+		chips[key] = l
+	banner = UiTheme.label("", 12, UiTheme.WARN)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(banner)
+
+
+func _build_control_bar() -> void:
+	var p := PanelContainer.new()
+	root.add_child(p)
+	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	p.offset_left = -370
+	p.offset_right = 370
+	p.offset_top = -76
+	p.offset_bottom = -14
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color("#101d22", 0.97), Color("#49675b"), 18, 8, 1))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 6)
+	p.add_child(h)
+	var group := ButtonGroup.new()
+	for i in SPEED_LABELS.size():
+		var b := Button.new()
+		b.text = ["Ⅱ", "۱×", "۲×", "۵×", "۱۰×"][i]
+		b.tooltip_text = ["توقف", "سرعت عادی", "دو برابر", "پنج برابر", "ده برابر"][i]
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(46, 38)
+		b.pressed.connect(func(): speed_requested.emit(i))
+		h.add_child(b)
+		speed_buttons.append(b)
+	speed_buttons[1].button_pressed = true
+	h.add_child(VSeparator.new())
+	for pair in [["رویداد", "events"], ["آمار", "charts"], ["گزارش", "report"], ["ذخیره", "save"], ["بارگذاری", "load"], ["شهر تازه", "new"]]:
+		var b2 := Button.new()
+		b2.text = pair[0]
+		b2.custom_minimum_size = Vector2(62, 38)
+		var act: String = pair[1]
+		b2.pressed.connect(func(): action_requested.emit(act))
+		h.add_child(b2)
+
+
+func _build_feed() -> void:
+	var p := PanelContainer.new()
+	root.add_child(p)
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.offset_left = 14
+	p.offset_right = 350
+	p.offset_top = -245
+	p.offset_bottom = -92
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(UiTheme.label("رویدادهای شهر  /  LIVE FEED", 11, UiTheme.ACCENT))
+	feed = RichTextLabel.new()
+	feed.bbcode_enabled = true
+	feed.scroll_following = true
+	feed.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	feed.add_theme_font_size_override("normal_font_size", 12)
+	v.add_child(feed)
+
+
+func _build_inspector() -> void:
+	inspector_panel = PanelContainer.new()
+	root.add_child(inspector_panel)
+	inspector_panel.anchor_left = 1.0
+	inspector_panel.anchor_right = 1.0
+	inspector_panel.anchor_bottom = 1.0
+	inspector_panel.offset_left = -326
+	inspector_panel.offset_right = -14
+	inspector_panel.offset_top = 112
+	inspector_panel.offset_bottom = -94
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	inspector_panel.add_child(sc)
+	inspector_box = VBoxContainer.new()
+	inspector_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inspector_box.add_theme_constant_override("separation", 4)
+	sc.add_child(inspector_box)
+
+
+func _build_chart() -> void:
+	chart_panel = PanelContainer.new()
+	root.add_child(chart_panel)
+	chart_panel.anchor_left = 0.5
+	chart_panel.anchor_right = 0.5
+	chart_panel.anchor_top = 1.0
+	chart_panel.anchor_bottom = 1.0
+	chart_panel.offset_left = -300
+	chart_panel.offset_right = 300
+	chart_panel.offset_top = -210
+	chart_panel.offset_bottom = -10
+	chart_panel.visible = false
+	var v := VBoxContainer.new()
+	chart_panel.add_child(v)
+	v.add_child(UiTheme.label("CITY TRENDS (hourly, each line scaled to its own max)", 11, UiTheme.MUTED))
+	chart = MiniChart.new()
+	chart.custom_minimum_size = Vector2(580, 160)
+	v.add_child(chart)
+
+
+func _build_report() -> void:
+	report_panel = PanelContainer.new()
+	root.add_child(report_panel)
+	report_panel.set_anchors_preset(Control.PRESET_CENTER)
+	report_panel.offset_left = -420
+	report_panel.offset_right = 420
+	report_panel.offset_top = -330
+	report_panel.offset_bottom = 330
+	report_panel.visible = false
+	var v := VBoxContainer.new()
+	report_panel.add_child(v)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var t := UiTheme.label("SIMULATION REPORT", 13, UiTheme.ACCENT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	var export_btn := Button.new()
+	export_btn.text = "Export .md"
+	export_btn.pressed.connect(func(): action_requested.emit("export_report"))
+	top.add_child(export_btn)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func(): report_panel.visible = false)
+	top.add_child(close)
+	report_text = RichTextLabel.new()
+	report_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	report_text.selection_enabled = true
+	report_text.add_theme_font_size_override("normal_font_size", 12)
+	v.add_child(report_text)
+
+
+func _build_events_panel() -> void:
+	events_panel = PanelContainer.new()
+	root.add_child(events_panel)
+	events_panel.anchor_left = 0.0
+	events_panel.offset_left = 14
+	events_panel.offset_top = 112
+	events_panel.offset_right = 310
+	events_panel.visible = false
+	var v := VBoxContainer.new()
+	events_panel.add_child(v)
+	v.add_child(UiTheme.label("INTRODUCE A CRISIS", 11, UiTheme.MUTED))
+	v.add_child(UiTheme.label("You change the world; citizens decide how to react.", 11, UiTheme.MUTED))
+
+
+func fill_events_panel() -> void:
+	var v: VBoxContainer = events_panel.get_child(0)
+	while v.get_child_count() > 2:
+		var ch := v.get_child(2)
+		v.remove_child(ch)
+		ch.queue_free()
+	for key in world.cfg["events"]:
+		var d: Dictionary = world.cfg["events"][key]
+		var b := Button.new()
+		b.text = "%s  (%d d)" % [str(d["label"]), int(d["duration_days"])]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var k: String = key
+		b.pressed.connect(func(): event_requested.emit(k))
+		v.add_child(b)
+
+
+func _build_day_card() -> void:
+	day_card = PanelContainer.new()
+	root.add_child(day_card)
+	day_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	day_card.offset_left = -250
+	day_card.offset_right = 250
+	day_card.offset_top = 148
+	day_card.offset_bottom = 320
+	day_card.add_theme_stylebox_override("panel", UiTheme.box(Color("#0e1a1e", 0.94), UiTheme.WARN, 12, 12, 1))
+	day_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	day_card.visible = false
+	day_card_box = VBoxContainer.new()
+	day_card_box.add_theme_constant_override("separation", 4)
+	day_card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	day_card.add_child(day_card_box)
+
+
+## End-of-day card for narration: the three loudest things that happened, plus the day's numbers.
+func _show_day_card(e: Dictionary) -> void:
+	var top: Array = _day_highlights.duplicate()
+	top.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
+	for ch in day_card_box.get_children():
+		day_card_box.remove_child(ch)
+		ch.queue_free()
+	day_card_box.add_child(UiTheme.label("پایان روز %d" % int(e.get("day", 0)), 15, UiTheme.WARN))
+	var d: Dictionary = e.get("details", {})
+	day_card_box.add_child(UiTheme.label("جمعیت %d  ·  شاغل %d  ·  میانگین پول $%.0f  ·  گرسنه %d" % [
+		int(d.get("population", 0)), int(d.get("employed", 0)), float(d.get("avg_money", 0.0)), int(d.get("starving", 0))], 11, UiTheme.MUTED))
+	var shown := 0
+	for item in top:
+		if shown >= 3:
+			break
+		var l := UiTheme.label("• " + str(item["text"]), 12, UiTheme.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		day_card_box.add_child(l)
+		shown += 1
+	if shown == 0:
+		day_card_box.add_child(UiTheme.label("• روز آرام و بیخبر", 12, UiTheme.MUTED))
+	_day_highlights.clear()
+	day_card.visible = true
+	day_card.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(9.0)
+	tw.tween_property(day_card, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(func(): day_card.visible = false)
+
+
+func _build_toasts() -> void:
+	toast_box = VBoxContainer.new()
+	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast_box.offset_left = -220
+	toast_box.offset_right = 220
+	toast_box.offset_top = 90
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toast_box)
+
+
+func toast(text: String, color: Color = UiTheme.ACCENT) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.05, 0.07, 0.1, 0.95), color, 8, 8, 1))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := UiTheme.label(text, 13, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	toast_box.add_child(p)
+	while toast_box.get_child_count() > 3:
+		toast_box.get_child(0).queue_free()
+		toast_box.remove_child(toast_box.get_child(0))
+	var tw := create_tween()
+	tw.tween_interval(3.5)
+	tw.tween_property(p, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(p.queue_free)
+
+
+# ------------------------------------------------------------------ selection
+func select_citizen(id: int) -> void:
+	selected_citizen = id
+	selected_building = -1
+	refresh()
+
+
+func select_building(id: int) -> void:
+	selected_building = id
+	selected_citizen = -1
+	refresh()
+
+
+func clear_selection() -> void:
+	selected_citizen = -1
+	selected_building = -1
+	refresh()
+
+
+func toggle(panel: String) -> void:
+	match panel:
+		"charts":
+			chart_panel.visible = not chart_panel.visible
+		"events":
+			events_panel.visible = not events_panel.visible
+			if events_panel.visible:
+				fill_events_panel()
+		"report":
+			report_panel.visible = not report_panel.visible
+			if report_panel.visible and world != null:
+				report_text.text = Report.build(world)
+
+
+func set_speed_button(index: int) -> void:
+	speed_buttons[index].button_pressed = true
+
+
+# ------------------------------------------------------------------ live updates
+func refresh() -> void:
+	if world == null or root == null:
+		return
+	time_label.text = "روز %d  ·  %s" % [world.day(), world.clock_string()]
+	var m := Report.metrics(world)
+	chips["pop"].text = "جمعیت  %d" % int(m["pop"])
+	chips["jobs"].text = "شاغل  %d/%d" % [int(m["employed"]), int(m["pop"])]
+	chips["money"].text = "میانگین پول  $%.0f" % float(m["avg_money"])
+	chips["food"].text = "غذا  %.0f" % float(m["food_total"])
+	chips["treasury"].text = "خزانه  $%.0f" % float(m["treasury"])
+	var mood_col := UiTheme.GOOD if float(m["avg_hunger"]) > 45.0 else (UiTheme.WARN if float(m["avg_hunger"]) > 25.0 else UiTheme.BAD)
+	chips["mood"].text = "سیری  %.0f" % float(m["avg_hunger"])
+	chips["mood"].add_theme_color_override("font_color", mood_col)
+	var evs: Array = []
+	for ev in world.active_events:
+		var left := float(int(ev["end"]) - world.tick) / float(World.TICKS_PER_DAY)
+		evs.append("%s (%.1f d left)" % [str(ev["label"]), left])
+	banner.text = "ACTIVE: " + ", ".join(evs) if evs.size() > 0 else ""
+	if chart_panel.visible:
+		_update_chart()
+	_update_inspector(m)
+
+
+func _update_chart() -> void:
+	var food: Array = []
+	var jobs: Array = []
+	var money: Array = []
+	var hunger: Array = []
+	for s in world.hourly:
+		food.append(float(s["food_total"]))
+		jobs.append(float(s["employed"]))
+		money.append(float(s["avg_money"]))
+		hunger.append(float(s["avg_hunger"]))
+	chart.set_series([
+		{"name": "food", "color": UiTheme.GOOD, "values": food},
+		{"name": "employed", "color": UiTheme.ACCENT, "values": jobs},
+		{"name": "avg money", "color": UiTheme.WARN, "values": money},
+		{"name": "avg hunger", "color": UiTheme.BAD, "values": hunger},
+	])
+
+
+func _clear_inspector() -> void:
+	for ch in inspector_box.get_children():
+		inspector_box.remove_child(ch)
+		ch.queue_free()
+
+
+func _need_row(name: String, value: float, color: Color) -> void:
+	var h := HBoxContainer.new()
+	var l := UiTheme.label(name, 12, UiTheme.MUTED)
+	l.custom_minimum_size = Vector2(62, 0)
+	h.add_child(l)
+	var b := UiTheme.bar(color)
+	b.value = value
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(b)
+	var v := UiTheme.label("%.0f" % value, 12, UiTheme.TEXT)
+	v.custom_minimum_size = Vector2(28, 0)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(v)
+	inspector_box.add_child(h)
+
+
+func _line(text: String, color: Color = UiTheme.TEXT, size: int = 12) -> void:
+	var l := UiTheme.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(300, 0)
+	inspector_box.add_child(l)
+
+
+func _update_inspector(m: Dictionary) -> void:
+	_clear_inspector()
+	if selected_citizen >= 0 and world.citizens.has(selected_citizen):
+		_show_citizen(world.citizens[selected_citizen])
+	elif selected_building >= 0 and world.buildings.has(selected_building):
+		_show_building(world.buildings[selected_building])
+	else:
+		_show_overview(m)
+
+
+func _name_of(id: int) -> String:
+	return world.citizens[id].name if world.citizens.has(id) else "?"
+
+
+func _place_name(id: int) -> String:
+	return world.buildings[id].name if world.buildings.has(id) else "-"
+
+
+func _show_citizen(c: Citizen) -> void:
+	_line("%s%s" % [c.name, "" if c.alive else "  (deceased)"], Color.WHITE, 17)
+	_line("%s - age %d - %s" % [c.tag, c.age, c.occupation], UiTheme.ACCENT)
+	var act_text := "idle"
+	if not c.act.is_empty():
+		act_text = "%s%s" % [str(c.act["type"]).replace("_", " "), "" if int(c.act["building"]) < 0 else " @ " + _place_name(int(c.act["building"]))]
+		if str(c.act["phase"]) == "travel":
+			act_text = "heading to: " + act_text
+	_line("Action: " + act_text)
+	_line("Goal: %s" % str(c.goal.get("type", "-")).replace("_", " "), UiTheme.VIOLET)
+	_need_row("Hunger", c.hunger, UiTheme.GOOD if c.hunger > 35.0 else UiTheme.BAD)
+	_need_row("Energy", c.energy, UiTheme.ACCENT)
+	_need_row("Social", c.social, UiTheme.VIOLET)
+	_need_row("Health", c.health, UiTheme.GOOD if c.health > 50.0 else UiTheme.BAD)
+	_line("Money $%.1f   Food items %d   Rent arrears %.0f" % [c.money, c.edible(), c.arrears])
+	_line("PERSONALITY", UiTheme.MUTED, 11)
+	for k in Citizen.TRAITS:
+		_need_row(k.substr(0, 1).to_upper() + k.substr(1, 6), c.t(k) * 100.0, UiTheme.WARN)
+	_line("RELATIONSHIPS", UiTheme.MUTED, 11)
+	var ids: Array = c.rel.keys()
+	ids.sort_custom(func(a, b): return absf(float(c.rel[a]["fr"])) + float(c.rel[a]["cf"]) > absf(float(c.rel[b]["fr"])) + float(c.rel[b]["cf"]))
+	var shown := 0
+	for oid in ids:
+		var r: Dictionary = c.rel[oid]
+		if float(r["fam"]) < 5.0:
+			continue
+		var fl: Dictionary = world.pair_flags.get(Social.pair_key(c.id, int(oid)), {})
+		var word := "friend" if float(r["fr"]) >= 40.0 else ("rival" if float(r["cf"]) >= 40.0 else ("acquaintance" if float(r["fr"]) >= 10.0 else "stranger"))
+		var wcol := UiTheme.GOOD if word == "friend" else (UiTheme.BAD if word == "rival" else UiTheme.TEXT)
+		if bool(fl.get("love", false)):
+			word = "partner"
+			wcol = Color("#ff9dc4")
+		elif bool(fl.get("feud", false)) or bool(fl.get("rivals", false)):
+			word = "enemy"
+			wcol = UiTheme.BAD
+		_line("%s - %s (friendship %.0f, trust %.0f, conflict %.0f)" % [_name_of(int(oid)), word, float(r["fr"]), float(r["tr"]), float(r["cf"])], wcol)
+		shown += 1
+		if shown >= 5:
+			break
+	if shown == 0:
+		_line("none yet", UiTheme.MUTED)
+	_line("MEMORIES", UiTheme.MUTED, 11)
+	var mems: Array = c.memories.duplicate()
+	mems.sort_custom(func(a, b): return int(a["t"]) > int(b["t"]))
+	for i in mini(5, mems.size()):
+		var m: Dictionary = mems[i]
+		var who := "" if int(m["who"]) < 0 else " with " + _name_of(int(m["who"]))
+		var at := "" if int(m["place"]) < 0 else " at " + _place_name(int(m["place"]))
+		_line("%s%s%s" % [str(m["k"]).replace("_", " "), who, at], UiTheme.GOOD if float(m["v"]) > 0.0 else UiTheme.BAD, 11)
+
+
+func _show_building(b: Building) -> void:
+	_line(b.name, Color.WHITE, 17)
+	_line(b.type.capitalize(), UiTheme.ACCENT)
+	if b.job_cap > 0:
+		var open_state := "OPEN (staffed)" if b.present_workers > 0 else ("closed" if not b.in_shift(world.minute_of_day()) else "shift on, nobody present")
+		_line("Status: %s   Shift %02d:00-%02d:00" % [open_state, b.shift_start / 60, b.shift_end / 60])
+		_line("Cash $%.0f   Wage %.2f/h   Revenue today $%.0f" % [b.cash, b.wage_rate, b.revenue_today])
+		_line("Jobs %d/%d (%s)" % [b.employees.size(), b.job_cap, b.job_title])
+		for eid in b.employees:
+			_line("  - %s" % _name_of(int(eid)), UiTheme.TEXT, 12)
+	for k in b.stock:
+		_line("%s: %.0f" % [str(k).capitalize(), b.stock_of(k)])
+	if b.type == "market" or b.type == "farm":
+		_line("Price: $%.2f" % Economy.unit_price(world, b), UiTheme.WARN)
+	if b.type == "cafe":
+		_line("Meal price: $%.2f" % Economy.meal_price(world), UiTheme.WARN)
+	if b.type == "house":
+		_line("Residents:")
+		for rid in b.residents:
+			_line("  - %s" % _name_of(int(rid)))
+	if b.type == "townhall":
+		_line("Treasury funds clerk wages and public works; fed by rent and sales tax.", UiTheme.MUTED)
+
+
+func _show_overview(m: Dictionary) -> void:
+	_line("CITY OVERVIEW", UiTheme.ACCENT, 14)
+	_line("Seed %d   ·   population %d   ·   employed %d" % [world.seed_value, int(m["pop"]), int(m["employed"])], UiTheme.MUTED, 11)
+	_line("Population %d   Employed %d   Unemployed %d" % [int(m["pop"]), int(m["employed"]), int(m["unemployed"])])
+	_line("Money: avg %.0f  median %.0f  min %.0f  Gini %.2f" % [float(m["avg_money"]), float(m["median_money"]), float(m["min_money"]), float(m["gini"])])
+	_line("Food: market %.0f  farm %.0f  cafe %.0f  homes %.0f" % [float(m["food_market"]), float(m["food_farm"]), float(m["food_cafe"]), float(m["food_homes"])])
+	_line("Market price $%.2f   Avg wage %.2f/h" % [float(m["market_price"]), float(m["avg_wage"])])
+	_line("Friendships %d   Rivalries %d   Hungry now %d   Deaths %d" % [int(m["friendships"]), int(m["rivalries"]), int(m["starving"]), int(m["deaths_total"])])
+	_line("EMPLOYMENT", UiTheme.MUTED, 11)
+	for b in world.building_list:
+		if b.job_cap > 0:
+			_line("%s: %d/%d  wage %.2f" % [b.job_title, b.employees.size(), b.job_cap, b.wage_rate])
+	_line("Click a citizen or building to inspect.  Space pause, 1-4 speed, Q quality, C camera mode, F follow, H hide UI, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
+
+
+# ------------------------------------------------------------------ event feed
+func _on_event(e: Dictionary) -> void:
+	var sev := str(e.get("severity", "info"))
+	var ty := str(e["type"])
+	if ty == "day_summary":
+		_show_day_card(e)
+	elif sev != "info" or ty == "social_event":
+		_day_highlights.append({"score": 3 if sev == "critical" else 2, "text": describe(e)})
+		if _day_highlights.size() > 24:
+			_day_highlights.pop_front()
+	var col := "#c9d4e0"
+	if ty == "social_event":
+		col = "#7dd3fc"
+	elif ty == "economic_event" or ty == "financial_event":
+		col = "#c4b5fd"
+	elif ty == "resource_shortage":
+		col = "#fbbf24"
+	if sev == "warn":
+		col = "#fbbf24"
+	elif sev == "critical":
+		col = "#f87171"
+	if ty == "day_summary":
+		col = "#5b6b7f"
+	var line := "[color=#6b7a8c]D%d %s[/color] [color=%s]%s[/color]" % [int(e["day"]), str(e["time"]), col, describe(e)]
+	feed_lines.append(line)
+	if feed_lines.size() > 80:
+		feed_lines = feed_lines.slice(feed_lines.size() - 60)
+	feed.text = "\n".join(feed_lines)
+	if sev == "critical" or ty == "world_event":
+		toast(describe(e), UiTheme.BAD if sev == "critical" else UiTheme.WARN)
+
+
+static func describe(e: Dictionary) -> String:
+	var who := str(e.get("actor_name", ""))
+	var raw := str(e.get("action", ""))
+	var action: String = str(VERBS[raw]) if VERBS.has(raw) else raw.replace("_", " ")
+	var reason := str(e.get("reason", "")).replace("_", " ")
+	var d: Dictionary = e.get("details", {})
+	var bits: Array = []
+	for k in d:
+		if str(k).ends_with("_id") or typeof(d[k]) == TYPE_DICTIONARY:
+			continue
+		bits.append("%s %s" % [str(k).replace("_", " "), str(d[k])])
+	var s := ("%s " % who if who != "" else "") + action
+	if reason != "":
+		s += " (" + reason + ")"
+	if bits.size() > 0 and str(e.get("type", "")) != "day_summary":
+		s += " - " + ", ".join(bits.slice(0, 3))
+	return s

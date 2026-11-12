@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="12" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#203d36"/><stop offset="1" stop-color="#0b171b"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="80" y1="72" x2="176" y2="194" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f0d49a"/><stop offset="1" stop-color="#c68a4e"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="72" y1="58" x2="188" y2="194" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#bde6bd"/><stop offset="1" stop-color="#5bb58a"/>
+    </linearGradient>
+    <filter id="shadow" x="30" y="28" width="196" height="208" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)"/>
+  <path d="M128 30 211 78v96l-83 48-83-48V78z" fill="#142b28" stroke="#426b58" stroke-width="5"/>
+  <path d="M128 48 194 86v78l-66 38-66-38V86z" fill="#1d3c33" stroke="#83c9a5" stroke-width="3"/>
+  <path d="M58 180 128 220l70-40" fill="none" stroke="#d8c69b" stroke-opacity=".35" stroke-width="4"/>
+  <ellipse cx="128" cy="190" rx="57" ry="13" fill="#000" opacity=".28" filter="url(#shadow)"/>
+  <path d="M77 164V111l30-18v71z" fill="url(#leaf)"/>
+  <path d="M116 164V75l34 20v69z" fill="url(#roof)"/>
+  <path d="m153 164 0-56 27 16v40z" fill="#6fae8a"/>
+  <path d="M70 166h116" stroke="#e9bd70" stroke-width="8" stroke-linecap="round"/>
+  <path d="M88 111 107 99v18l-19 12zM126 96l15 9v19l-15-9z" fill="#f8f1db" opacity=".9"/>
+  <circle cx="128" cy="57" r="8" fill="#f4d48f"/>
+  <path d="M128 26v20M218 128h-18M56 128H38" stroke="#83c9a5" stroke-width="3" stroke-linecap="round" opacity=".75"/>
+</svg>

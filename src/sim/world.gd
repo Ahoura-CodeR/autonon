@@ -1,0 +1,446 @@
+class_name World
+extends RefCounted
+## Complete simulation state and tick loop. No dependency on nodes, scenes or rendering.
+
+signal event_logged(entry: Dictionary)
+signal day_started(day: int)
+
+const TICKS_PER_DAY := 1440
+const CONFIG_PATH := "res://data/config.json"
+
+var cfg: Dictionary = {}
+var seed_value: int = 0
+var rng := RandomNumberGenerator.new()
+var tick: int = 0
+var map_size: Vector2i = Vector2i(48, 32)
+var buildings: Dictionary = {}          # id -> Building
+var building_list: Array[Building] = []
+var citizens: Dictionary = {}           # id -> Citizen
+var citizen_list: Array[Citizen] = []
+var decor: Array = []                   # {k: tree|lamp|bench, x, y, v}
+var ground: PackedByteArray = PackedByteArray()   # 0 grass, 1 road, 2 sidewalk
+var nav: Nav = null
+var reach: Dictionary = {}              # walkable tiles connected to the road network
+var eventlog: EventLog = EventLog.new()
+var active_events: Array = []
+var mods: Dictionary = {}
+var history: Array = []                 # one snapshot per finished day
+var hourly: Array = []                  # small samples for live charts
+var pair_flags: Dictionary = {}
+var counts: Dictionary = {}             # counters for the current day
+var totals: Dictionary = {}             # lifetime counters
+var money_injected: float = 0.0         # exports (money entering the city)
+var money_drained: float = 0.0          # overhead / outside spending (money leaving)
+var initial_money: float = 0.0
+var next_event_id: int = 1
+
+
+static func load_config(path: String = CONFIG_PATH) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("World: cannot read config %s" % path)
+		return {}
+	var data: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(data) != TYPE_DICTIONARY:
+		push_error("World: invalid config JSON")
+		return {}
+	return data
+
+
+static func new_game(seed_val: int, config: Dictionary = {}) -> World:
+	var w := World.new()
+	w.cfg = config if not config.is_empty() else load_config()
+	w.seed_value = seed_val
+	w.rng.seed = seed_val
+	w.tick = int(w.cfg["sim"]["start_minute"])
+	w._create_buildings()
+	w._build_ground()
+	w._generate_decor()
+	w._build_nav()
+	w.recompute_mods()
+	WorldBuilder.populate(w)
+	w.initial_money = w.total_money()
+	return w
+
+
+# ---------------------------------------------------------------- config helpers
+func sm(key: String) -> float:
+	return float(cfg["sim"][key])
+
+
+func ec(key: String) -> float:
+	return float(cfg["economy"][key])
+
+
+func mem_cap() -> int:
+	return int(cfg["sim"]["memory_capacity"])
+
+
+func mod(key: String) -> float:
+	return float(mods.get(key, 1.0))
+
+
+# ---------------------------------------------------------------- time
+@warning_ignore("integer_division")
+func day() -> int:
+	return tick / TICKS_PER_DAY + 1
+
+
+func minute_of_day() -> int:
+	return tick % TICKS_PER_DAY
+
+
+@warning_ignore("integer_division")
+func clock_string() -> String:
+	var m := minute_of_day()
+	return "%02d:%02d" % [m / 60, m % 60]
+
+
+# ---------------------------------------------------------------- lookups
+func buildings_of_type(t: String) -> Array:
+	var out: Array = []
+	for b in building_list:
+		if b.type == t:
+			out.append(b)
+	return out
+
+
+func first_of_type(t: String) -> Building:
+	for b in building_list:
+		if b.type == t:
+			return b
+	return null
+
+
+func total_money() -> float:
+	var s := 0.0
+	for c in citizen_list:
+		s += c.money
+	for b in building_list:
+		s += b.cash
+	return s
+
+
+func ground_at(x: int, y: int) -> int:
+	if x < 0 or y < 0 or x >= map_size.x or y >= map_size.y:
+		return 0
+	return ground[y * map_size.x + x]
+
+
+func random_spot(b: Building) -> Vector2i:
+	if b.spots.is_empty():
+		return b.door
+	return b.spots[rng.randi_range(0, b.spots.size() - 1)]
+
+
+func random_near(p: Vector2i, radius: int) -> Vector2i:
+	for i in 12:
+		var q := p + Vector2i(rng.randi_range(-radius, radius), rng.randi_range(-radius, radius))
+		if reach.has(q):
+			return q
+	return p
+
+
+## Citizens currently inside a building or standing in its zone (for UI and lighting).
+func occupants(bid: int) -> Array:
+	var out: Array = []
+	for c in citizen_list:
+		if c.alive and not c.act.is_empty() and int(c.act.get("building", -1)) == bid and str(c.act.get("phase", "")) == "do":
+			out.append(c)
+	return out
+
+
+func count(key: String, n: int = 1) -> void:
+	counts[key] = int(counts.get(key, 0)) + n
+	totals[key] = int(totals.get(key, 0)) + n
+
+
+func log_event(type: String, actor: int, action: String, reason: String = "", details: Dictionary = {}, severity: String = "info") -> void:
+	var entry := {
+		"day": day(), "time": clock_string(), "tick": tick, "type": type,
+		"actor": ("npc_%02d" % actor) if actor >= 0 else "world",
+		"action": action, "reason": reason, "details": details, "severity": severity,
+	}
+	if actor >= 0 and citizens.has(actor):
+		entry["actor_name"] = citizens[actor].name
+	eventlog.add(entry)
+	event_logged.emit(entry)
+
+
+# ---------------------------------------------------------------- tick loop
+func tick_once() -> void:
+	tick += 1
+	WorldEvents.update(self)
+	for b in building_list:
+		b.present_workers = 0
+	for c in citizen_list:
+		if c.alive and c.state == "acting" and str(c.act.get("type", "")) == "work" and str(c.act.get("phase", "")) == "do":
+			var wb: Building = buildings.get(int(c.act["building"]))
+			if wb != null:
+				wb.present_workers += 1
+	for c in citizen_list:
+		if c.alive:
+			Agent.step(c, self)
+	if tick % 5 == 0:
+		Social.venue_step(self)
+	var m := tick % TICKS_PER_DAY
+	if tick % 60 == 0:
+		_hourly()
+	if m == 720:
+		Economy.public_works(self)
+	if m == 1020:
+		Economy.exports(self)
+	if m == 0:
+		_daily()
+
+
+func run_ticks(n: int) -> void:
+	for i in n:
+		tick_once()
+
+
+func _hourly() -> void:
+	var s := Report.metrics(self)
+	s["tick"] = tick
+	hourly.append(s)
+	var cap := int(sm("history_hours"))
+	if hourly.size() > cap:
+		hourly = hourly.slice(hourly.size() - cap)
+	Economy.check_stock(self)
+
+
+func _daily() -> void:
+	var snap := Report.metrics(self)
+	snap["day"] = day() - 1
+	snap["counts"] = counts.duplicate()
+	snap["events"] = []
+	for ev in active_events:
+		snap["events"].append(str(ev["type"]))
+	history.append(snap)
+	log_event("day_summary", -1, "day_ended", "", {
+		"day": day() - 1, "population": snap["pop"], "employed": snap["employed"],
+		"avg_money": snappedf(snap["avg_money"], 0.1), "food_total": snappedf(snap["food_total"], 0.1),
+		"starving": snap["starving"], "friendships": snap["friendships"],
+	})
+	counts = {}
+	Economy.daily_business(self)
+	Economy.daily_citizens(self)
+	Social.daily(self)
+	for c in citizen_list:
+		if c.alive:
+			Decision.update_switch_urge(c, self)
+			Decision.refresh_goal(c, self)
+	WorldEvents.daily(self)
+	day_started.emit(day())
+
+
+# ---------------------------------------------------------------- global events
+func trigger_event(type: String, days: float = -1.0) -> bool:
+	return WorldEvents.trigger(self, type, days)
+
+
+func recompute_mods() -> void:
+	mods = {"farm_yield": 1.0, "export_price": 1.0, "retail_price": 1.0, "energy_decay": 1.0, "outdoor_penalty": 0.0}
+	for ev in active_events:
+		var m: Dictionary = ev["mods"]
+		for k in m:
+			if k == "outdoor_penalty":
+				mods[k] = maxf(float(mods[k]), float(m[k]))
+			else:
+				mods[k] = float(mods.get(k, 1.0)) * float(m[k])
+
+
+func weather() -> String:
+	for ev in active_events:
+		if str(ev.get("weather", "")) != "":
+			return str(ev["weather"])
+	return ""
+
+
+# ---------------------------------------------------------------- static world construction
+func _create_buildings() -> void:
+	buildings.clear()
+	building_list.clear()
+	var defs: Array = cfg["buildings"]
+	for i in defs.size():
+		var b := Building.from_config(i, defs[i])
+		buildings[i] = b
+		building_list.append(b)
+
+
+func _is_building_solid(p: Vector2i) -> bool:
+	for b in building_list:
+		if b.is_solid_tile(p):
+			return true
+	return false
+
+
+func _zone_building_at(p: Vector2i) -> Building:
+	for b in building_list:
+		if b.zone.has_point(p):
+			return b
+	return null
+
+
+func _near_door(p: Vector2i, dist: int) -> bool:
+	for b in building_list:
+		if maxi(absi(p.x - b.door.x), absi(p.y - b.door.y)) <= dist:
+			return true
+	return false
+
+
+func _near_solid_zone(p: Vector2i, dist: int) -> bool:
+	for b in building_list:
+		if b.solid_rect.has_area() and b.solid_rect.grow(dist).has_point(p):
+			return true
+	return false
+
+
+func _build_ground() -> void:
+	map_size = Vector2i(int(cfg["sim"]["map_w"]), int(cfg["sim"]["map_h"]))
+	ground = PackedByteArray()
+	ground.resize(map_size.x * map_size.y)
+	ground.fill(0)
+	for r in cfg["roads"]:
+		for y in range(int(r[1]), int(r[1]) + int(r[3])):
+			for x in range(int(r[0]), int(r[0]) + int(r[2])):
+				if x >= 0 and y >= 0 and x < map_size.x and y < map_size.y:
+					ground[y * map_size.x + x] = 1
+	var sidewalks: Array = []
+	for y in map_size.y:
+		for x in map_size.x:
+			if ground[y * map_size.x + x] != 0 or _is_building_solid(Vector2i(x, y)):
+				continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if ground_at(x + d.x, y + d.y) == 1:
+					sidewalks.append(Vector2i(x, y))
+					break
+	for p in sidewalks:
+		ground[p.y * map_size.x + p.x] = 2
+
+
+func _generate_decor() -> void:
+	decor.clear()
+	var r := RandomNumberGenerator.new()    # cosmetic RNG, independent of the simulation seed
+	r.seed = 7731
+	for y in map_size.y:
+		for x in map_size.x:
+			var p := Vector2i(x, y)
+			if ground_at(x, y) != 0 or _is_building_solid(p) or _near_door(p, 2) or _near_solid_zone(p, 1):
+				continue
+			var zb := _zone_building_at(p)
+			var chance := 0.11
+			if zb != null:
+				var border: bool = p.x == zb.zone.position.x or p.x == zb.zone.end.x - 1 or p.y == zb.zone.position.y or p.y == zb.zone.end.y - 1
+				chance = 0.3 if (border and zb.is_public_venue()) else 0.0
+			if r.randf() < chance:
+				decor.append({"k": "tree", "x": x, "y": y, "v": r.randi() % 3})
+	# Street lamps along sidewalks (visual + light sources, not obstacles).
+	for y in map_size.y:
+		for x in map_size.x:
+			if ground_at(x, y) != 2 or _near_door(Vector2i(x, y), 1):
+				continue
+			var horizontal := ground_at(x, y - 1) == 1 or ground_at(x, y + 1) == 1
+			if (horizontal and x % 8 == 3) or (not horizontal and y % 8 == 3):
+				decor.append({"k": "lamp", "x": x, "y": y, "v": 0})
+	# Benches in public venues.
+	for b in building_list:
+		if not b.is_public_venue():
+			continue
+		var placed := 0
+		var tries := 0
+		while placed < 3 and tries < 40:
+			tries += 1
+			var p := Vector2i(r.randi_range(b.zone.position.x, b.zone.end.x - 1), r.randi_range(b.zone.position.y, b.zone.end.y - 1))
+			if b.is_solid_tile(p) or _near_door(p, 1):
+				continue
+			var taken := false
+			for d in decor:
+				if int(d["x"]) == p.x and int(d["y"]) == p.y:
+					taken = true
+			if not taken:
+				decor.append({"k": "bench", "x": p.x, "y": p.y, "v": 0})
+				placed += 1
+
+
+func _build_nav() -> void:
+	nav = Nav.new(map_size)
+	for b in building_list:
+		for y in range(b.zone.position.y, b.zone.end.y):
+			for x in range(b.zone.position.x, b.zone.end.x):
+				if b.is_solid_tile(Vector2i(x, y)):
+					nav.set_solid(Vector2i(x, y))
+	for d in decor:
+		if str(d["k"]) == "tree":
+			nav.set_solid(Vector2i(int(d["x"]), int(d["y"])))
+	for y in map_size.y:
+		for x in map_size.x:
+			var g := ground_at(x, y)
+			nav.set_weight(Vector2i(x, y), 1.0 if g == 2 else (1.3 if g == 1 else 1.8))
+	reach = nav.reachable_from(building_list[0].door)
+	for b in building_list:
+		b.spots = []
+		if b.type == "house" or b.type == "market" or b.type == "cafe" or b.type == "workshop" or b.type == "townhall":
+			continue
+		for y in range(b.zone.position.y, b.zone.end.y):
+			for x in range(b.zone.position.x, b.zone.end.x):
+				var p := Vector2i(x, y)
+				if reach.has(p):
+					b.spots.append(p)
+
+
+# ---------------------------------------------------------------- persistence
+func to_dict() -> Dictionary:
+	var bl: Array = []
+	for b in building_list:
+		bl.append(b.to_state())
+	var cl: Array = []
+	for c in citizen_list:
+		cl.append(c.to_dict())
+	return {
+		"seed": str(seed_value), "rng_state": str(rng.state), "tick": tick,
+		"buildings": bl, "citizens": cl, "decor": decor.duplicate(true),
+		"events": active_events.duplicate(true), "next_event_id": next_event_id,
+		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
+		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(),
+		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
+	}
+
+
+static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
+	var w := World.new()
+	w.cfg = config if not config.is_empty() else load_config()
+	w.seed_value = int(str(d["seed"]))
+	w.rng.seed = w.seed_value
+	w.rng.state = int(str(d["rng_state"]))
+	w.tick = int(d["tick"])
+	w._create_buildings()
+	w._build_ground()
+	w.decor = []
+	for e in d["decor"]:
+		w.decor.append({"k": str(e["k"]), "x": int(e["x"]), "y": int(e["y"]), "v": int(e["v"])})
+	w._build_nav()
+	for bs in d["buildings"]:
+		w.buildings[int(bs["id"])].apply_state(bs)
+	for cd in d["citizens"]:
+		var c := Citizen.from_dict(cd)
+		w.citizens[c.id] = c
+		w.citizen_list.append(c)
+	w.active_events = d.get("events", []).duplicate(true)
+	for ev in w.active_events:
+		ev["id"] = int(ev["id"])
+		ev["start"] = int(ev["start"])
+		ev["end"] = int(ev["end"])
+	w.next_event_id = int(d.get("next_event_id", 1))
+	w.history = d.get("history", []).duplicate(true)
+	w.hourly = d.get("hourly", []).duplicate(true)
+	w.pair_flags = d.get("pair_flags", {}).duplicate(true)
+	for k in d.get("counts", {}):
+		w.counts[k] = int(d["counts"][k])
+	for k in d.get("totals", {}):
+		w.totals[k] = int(d["totals"][k])
+	w.money_injected = float(d.get("money_injected", 0.0))
+	w.money_drained = float(d.get("money_drained", 0.0))
+	w.initial_money = float(d.get("initial_money", 0.0))
+	w.recompute_mods()
+	return w

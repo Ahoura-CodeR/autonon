@@ -1,0 +1,16 @@
+# Godot
+.godot/
+*.uid.tmp
+export_presets.cfg
+
+# Builds / captures / local output
+recordings/
+out/
+backups/
+*.avi
+*.mp4
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini

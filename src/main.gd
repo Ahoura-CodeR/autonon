@@ -1,0 +1,215 @@
+extends Node
+## Application controller: drives the simulation clock, routes input, wires view and HUD together.
+## The simulation (World) knows nothing about this script.
+
+const SPEEDS := [0.0, 1.0, 2.0, 5.0, 10.0]
+const MAX_TICKS_PER_FRAME := 40
+const DEFAULT_SEED := 1337
+
+var world: World
+var view: CityView
+var camera: CameraRig
+var hud: Hud
+var speed_index: int = 1
+var accum: float = 0.0
+var seed_value: int = DEFAULT_SEED
+var _args: Dictionary = {}
+
+
+## Command-line options after `--`, used for unattended capture:
+##   godot --path . --write-movie out.avi --fixed-fps 60 -- --seed=42 --camera=3 --speed=2 --hideui=1
+func _parse_args() -> Dictionary:
+	var out: Dictionary = {}
+	for raw in OS.get_cmdline_user_args():
+		var s := str(raw)
+		if s.begins_with("--"):
+			s = s.substr(2)
+		var kv := s.split("=", true, 1)
+		if kv.size() == 2:
+			out[kv[0]] = kv[1]
+		elif s != "":
+			out[s] = "1"
+	return out
+
+
+func _ready() -> void:
+	_args = _parse_args()
+	seed_value = int(_args.get("seed", str(DEFAULT_SEED)))
+	view = CityView.new()
+	add_child(view)
+	camera = CameraRig.new()
+	add_child(camera)
+	hud = Hud.new()
+	add_child(hud)
+	hud.speed_requested.connect(set_speed)
+	hud.action_requested.connect(_on_action)
+	hud.event_requested.connect(_on_event_requested)
+	_attach(World.new_game(seed_value))
+	camera.interest_provider = view.interest_points
+	if _args.has("camera"):
+		print("camera mode: ", camera.set_mode(int(_args["camera"])))
+		_update_follow()
+	if _args.has("speed"):
+		set_speed(int(_args["speed"]))
+	if int(_args.get("hideui", "0")) == 1:
+		hud.visible = false
+	print("seed: ", seed_value)
+	hud.toast("Seed %d - C camera modes, H hides UI, click a citizen to inspect" % seed_value)
+
+
+func _attach(w: World) -> void:
+	if world != null:
+		world.eventlog.close()
+	world = w
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+	world.eventlog.open("user://logs/events_%d_%s.jsonl" % [world.seed_value, stamp])
+	view.setup(world)
+	hud.set_world(world)
+	camera.world_size = Vector2(world.map_size)
+	camera.fit_to_world()
+	accum = 0.0
+
+
+func set_speed(index: int) -> void:
+	speed_index = clampi(index, 0, SPEEDS.size() - 1)
+	hud.set_speed_button(speed_index)
+
+
+func _process(delta: float) -> void:
+	var speed: float = SPEEDS[speed_index]
+	if speed > 0.0:
+		accum += delta * speed / world.sm("seconds_per_tick")
+		var steps := 0
+		while accum >= 1.0 and steps < MAX_TICKS_PER_FRAME:
+			world.tick_once()
+			accum -= 1.0
+			steps += 1
+		if steps >= MAX_TICKS_PER_FRAME:
+			accum = fmod(accum, 1.0)     # simulation cannot keep up: drop the backlog
+		view.alpha = clampf(accum, 0.0, 1.0)
+	else:
+		view.alpha = 1.0
+	var mouse := get_viewport().get_mouse_position()
+	view.actors.hover_id = view.pick_citizen_screen(mouse)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var p := get_viewport().get_mouse_position()
+		var cid := view.pick_citizen_screen(p)
+		if cid >= 0:
+			_select_citizen(cid)
+		else:
+			var bid := view.pick_building_screen(p)
+			if bid >= 0:
+				view.actors.selected_building = bid
+				view.actors.selected_id = -1
+				hud.select_building(bid)
+			else:
+				_deselect()
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		match (event as InputEventKey).keycode:
+			KEY_SPACE:
+				set_speed(1 if speed_index == 0 else 0)
+			KEY_1:
+				set_speed(1)
+			KEY_2:
+				set_speed(2)
+			KEY_3:
+				set_speed(3)
+			KEY_4:
+				set_speed(4)
+			KEY_F5:
+				_on_action("save")
+			KEY_F9:
+				_on_action("load")
+			KEY_TAB:
+				hud.toggle("charts")
+				get_viewport().set_input_as_handled()
+			KEY_E:
+				hud.toggle("events")
+			KEY_R:
+				hud.toggle("report")
+			KEY_N:
+				view.actors.show_names = not view.actors.show_names
+			KEY_Q:
+				view.lighting.cycle_quality()
+				hud.toast("Quality: %s" % ("High" if view.lighting.quality == CityLighting.QUALITY_HIGH else "Low"))
+			KEY_F:
+				_toggle_follow()
+			KEY_C:
+				hud.toast("Camera: %s" % camera.cycle_mode())
+				_update_follow()
+			KEY_H:
+				hud.visible = not hud.visible
+			KEY_V:
+				if camera.dof_supported():
+					hud.toast("Depth of field: %s" % ("on" if camera.toggle_dof() else "off"))
+				else:
+					hud.toast("Depth of field needs the Forward+ renderer", UiTheme.WARN)
+			KEY_ESCAPE:
+				_deselect()
+
+
+func _select_citizen(id: int) -> void:
+	view.actors.selected_id = id
+	view.actors.selected_building = -1
+	hud.select_citizen(id)
+	_update_follow()
+
+
+func _deselect() -> void:
+	view.actors.selected_id = -1
+	view.actors.selected_building = -1
+	hud.clear_selection()
+	camera.follow_pos_provider = Callable()
+
+
+func _update_follow() -> void:
+	if camera.mode == CameraRig.Mode.FOLLOW and view.actors.selected_id >= 0:
+		var id := view.actors.selected_id
+		camera.follow_pos_provider = func(): return view.citizen_position(id)
+	else:
+		camera.follow_pos_provider = Callable()
+
+
+func _toggle_follow() -> void:
+	if camera.mode == CameraRig.Mode.FOLLOW:
+		hud.toast("Camera: %s" % camera.set_mode(CameraRig.Mode.FREE))
+	elif view.actors.selected_id >= 0:
+		hud.toast("Camera: %s" % camera.set_mode(CameraRig.Mode.FOLLOW))
+	else:
+		hud.toast("Select a citizen first, then F to follow", UiTheme.WARN)
+	_update_follow()
+
+
+func _on_event_requested(type: String) -> void:
+	if world.trigger_event(type):
+		hud.toast("Event started: %s" % type.replace("_", " "), UiTheme.WARN)
+
+
+func _on_action(action: String) -> void:
+	match action:
+		"save":
+			hud.toast("Saved to user://saves/quicksave.json" if SaveSystem.save(world) else "Save failed", UiTheme.GOOD)
+		"load":
+			var w := SaveSystem.load_slot()
+			if w == null:
+				hud.toast("No valid save found", UiTheme.BAD)
+			else:
+				_attach(w)
+				hud.toast("Save loaded (day %d)" % w.day(), UiTheme.GOOD)
+		"new":
+			seed_value = int(Time.get_ticks_msec())
+			_attach(World.new_game(seed_value))
+			hud.toast("New city, seed %d" % seed_value)
+		"export_report":
+			DirAccess.make_dir_recursive_absolute("user://reports")
+			var path := "user://reports/report_day%d.md" % world.day()
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f != null:
+				f.store_string(Report.build(world))
+				f.close()
+				hud.toast("Report saved: " + ProjectSettings.globalize_path(path), UiTheme.GOOD)
+		"charts", "events", "report":
+			hud.toggle(action)
