@@ -52,6 +52,9 @@ func dof_supported() -> bool:
 func fit_to_world() -> void:
 	_goal = _center()
 	focus_dist = maxf(world_size.x, world_size.y) * 0.92
+	var vs := get_viewport().get_visible_rect().size
+	if vs.y > 0.0 and vs.x / vs.y < 1.0:
+		focus_dist /= maxf(0.45, vs.x / vs.y)     # portrait: the width is the limiting side
 	_dist = focus_dist
 	_look = _goal
 	_cam_pos = _goal + _offset()
