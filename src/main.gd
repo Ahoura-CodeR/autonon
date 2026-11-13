@@ -62,9 +62,11 @@ func _ready() -> void:
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
 		hud.visible = false
+	if _args.has("panel"):
+		hud.toggle(str(_args["panel"]))
 	_load_settings()
 	print("seed: ", seed_value)
-	hud.toast("Seed %d - C camera modes, H hides UI, click a citizen to inspect" % seed_value)
+	hud.toast("Seed %d - C camera, G city hall panel, H hides UI, click a citizen" % seed_value)
 
 
 func _attach(w: World) -> void:
@@ -218,6 +220,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle("events")
 			KEY_R:
 				hud.toggle("report")
+			KEY_G:
+				hud.toggle("city")
 			KEY_F12:
 				_photo()
 			KEY_T:

@@ -46,6 +46,11 @@ var banner: Label
 var selected_citizen: int = -1
 var selected_building: int = -1
 var _timer: Timer
+var city_panel: PanelContainer
+var _top_bar: PanelContainer
+var _ctrl_bar: PanelContainer
+var _feed_panel: PanelContainer
+var city_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -62,13 +67,34 @@ func _ready() -> void:
 	_build_chart()
 	_build_report()
 	_build_events_panel()
+	_build_city_panel()
 	_build_day_card()
 	_build_toasts()
+	root.resized.connect(_layout)
+	_layout.call_deferred()
 	_timer = Timer.new()
 	_timer.wait_time = 0.25
 	_timer.autostart = true
 	_timer.timeout.connect(refresh)
 	add_child(_timer)
+
+
+## A 9:16 frame is the delivery format for clips, and the fixed landscape offsets leave the control
+## bar and feed stranded mid-frame there. Narrow the top readouts and let both bars span the width.
+func _layout() -> void:
+	if root == null or root.size.x <= 1.0:
+		return
+	var sz := root.size
+	var portrait := sz.x < sz.y * 1.2
+	for k in ["jobs", "money", "food", "mood"]:
+		if chips.has(k):
+			chips[k].visible = not portrait
+	time_label.custom_minimum_size = Vector2(120 if portrait else 175, 0)
+	_top_bar.offset_bottom = 86 if portrait else 100
+	_feed_panel.offset_left = 14
+	_feed_panel.offset_right = sz.x - 14 if portrait else 350
+	_ctrl_bar.offset_left = -sz.x * 0.5 + 14 if portrait else -370
+	_ctrl_bar.offset_right = sz.x * 0.5 - 14 if portrait else 370
 
 
 func set_world(w: World) -> void:
@@ -89,6 +115,7 @@ func set_world(w: World) -> void:
 # ------------------------------------------------------------------ construction
 func _build_top_bar() -> void:
 	var p := PanelContainer.new()
+	_top_bar = p
 	root.add_child(p)
 	p.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	p.offset_left = 14
@@ -129,6 +156,7 @@ func _build_top_bar() -> void:
 
 func _build_control_bar() -> void:
 	var p := PanelContainer.new()
+	_ctrl_bar = p
 	root.add_child(p)
 	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	p.offset_left = -370
@@ -164,6 +192,7 @@ func _build_control_bar() -> void:
 
 func _build_feed() -> void:
 	var p := PanelContainer.new()
+	_feed_panel = p
 	root.add_child(p)
 	p.anchor_top = 1.0
 	p.anchor_bottom = 1.0
@@ -282,6 +311,53 @@ func fill_events_panel() -> void:
 		v.add_child(b)
 
 
+## Who runs the city right now: mayor, tax, next election, who is in jail. Reads World.state only.
+func _build_city_panel() -> void:
+	city_panel = PanelContainer.new()
+	root.add_child(city_panel)
+	city_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	city_panel.offset_left = 14
+	city_panel.offset_right = 300
+	city_panel.offset_top = 112
+	city_panel.add_theme_stylebox_override("panel", UiTheme.box(Color("#101d22", 0.92), Color("#36564c"), 14, 8, 1))
+	city_box = VBoxContainer.new()
+	city_box.add_theme_constant_override("separation", 2)
+	city_panel.add_child(city_box)
+	city_panel.visible = false
+
+
+func fill_city_panel() -> void:
+	if world == null or not city_panel.visible:
+		return
+	for ch in city_box.get_children():
+		city_box.remove_child(ch)
+	var mayor_id := int(world.gov.get("mayor", -1))
+	_line_in(city_box, "شهردار  ·  MAYOR", UiTheme.MUTED, 11)
+	if mayor_id >= 0:
+		var mayor: Citizen = world.citizens.get(mayor_id)
+		_line_in(city_box, "%s  ·  مالیات %d%%" % [mayor.name if mayor != null else "?", int(round(float(world.gov.get("tax", 0.0)) * 100.0))], Color("#f2d28a"), 13)
+		var day_elected := int(world.gov.get("elected_day", 0))
+		_line_in(city_box, "دوره از روز %d  ·  انتخابات بعدی روز %d" % [day_elected, day_elected + Society.ELECTION_EVERY_DAYS], UiTheme.TEXT, 11)
+		var votes: Array = world.gov.get("votes", [])
+		if votes.size() == 3:
+			_line_in(city_box, "آرا  %d / %d / %d" % [int(votes[0]), int(votes[1]), int(votes[2])], UiTheme.TEXT, 11)
+	else:
+		_line_in(city_box, "هنوز انتخاباتی برگزار نشده", UiTheme.MUTED, 11)
+	var jailed: Array = []
+	var now := world.tick
+	for c in world.citizen_list:
+		if c.alive and c.jail_until > now:
+			jailed.append("%s (%.1f روز)" % [c.name, float(c.jail_until - now) / float(World.TICKS_PER_DAY)])
+	_line_in(city_box, "زندان  ·  JAIL %d/%d" % [jailed.size(), Society.MAX_JAILED], UiTheme.MUTED, 11)
+	_line_in(city_box, ", ".join(jailed) if jailed.size() > 0 else "خالی", UiTheme.BAD if jailed.size() > 0 else UiTheme.GOOD, 11)
+
+
+static func _line_in(box: VBoxContainer, text: String, color: Color, size: int) -> void:
+	var l := UiTheme.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(l)
+
+
 func _build_day_card() -> void:
 	day_card = PanelContainer.new()
 	root.add_child(day_card)
@@ -387,6 +463,9 @@ func toggle(panel: String) -> void:
 			report_panel.visible = not report_panel.visible
 			if report_panel.visible and world != null:
 				report_text.text = Report.build(world)
+		"city":
+			city_panel.visible = not city_panel.visible
+			fill_city_panel()
 
 
 func set_speed_button(index: int) -> void:
@@ -414,6 +493,8 @@ func refresh() -> void:
 	banner.text = "ACTIVE: " + ", ".join(evs) if evs.size() > 0 else ""
 	if chart_panel.visible:
 		_update_chart()
+	if city_panel.visible:
+		fill_city_panel()
 	_update_inspector(m)
 
 
