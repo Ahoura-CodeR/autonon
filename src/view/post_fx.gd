@@ -9,6 +9,7 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float blur_strength : hint_range(0.0, 4.0) = 1.0;
 uniform float vignette_amount : hint_range(0.0, 1.5) = 0.55;
 uniform float saturation : hint_range(0.5, 2.0) = 1.08;
+uniform float grain : hint_range(0.0, 0.1) = 0.025;
 uniform float warmth : hint_range(-0.2, 0.2) = 0.03;
 
 void fragment() {
@@ -28,6 +29,7 @@ void fragment() {
 	col.r += warmth; col.b -= warmth;
 	float d = distance(uv, vec2(0.5, 0.5));
 	col *= 1.0 - vignette_amount * smoothstep(0.45, 0.95, d);
+	col += (fract(sin(dot(uv * 1000.0 + fract(TIME), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * grain;
 	COLOR = vec4(col, 1.0);
 }
 """

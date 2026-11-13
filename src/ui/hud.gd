@@ -187,11 +187,11 @@ func _build_inspector() -> void:
 	root.add_child(inspector_panel)
 	inspector_panel.anchor_left = 1.0
 	inspector_panel.anchor_right = 1.0
-	inspector_panel.anchor_bottom = 1.0
+	inspector_panel.anchor_bottom = 0.0
 	inspector_panel.offset_left = -326
 	inspector_panel.offset_right = -14
 	inspector_panel.offset_top = 112
-	inspector_panel.offset_bottom = -94
+	inspector_panel.grow_vertical = Control.GROW_DIRECTION_END
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	inspector_panel.add_child(sc)
@@ -475,6 +475,10 @@ func _update_inspector(m: Dictionary) -> void:
 		_show_building(world.buildings[selected_building])
 	else:
 		_show_overview(m)
+	# shrink the panel to its content (the ScrollContainer alone reports zero height)
+	var sc := inspector_box.get_parent() as ScrollContainer
+	sc.custom_minimum_size.y = minf(inspector_box.get_combined_minimum_size().y + 8.0, get_viewport().get_visible_rect().size.y - 230.0)
+	inspector_panel.reset_size()
 
 
 func _name_of(id: int) -> String:

@@ -16,8 +16,6 @@ var _fx_nodes: Dictionary = {}
 var _fx_want: Dictionary = {}
 var _styles: Dictionary = {}
 var _cut: Array = []
-var _sway: Array = []
-var _sway_t := 0.0
 var _fx_timer := 0.0
 var _fx_clock := 0.0
 
@@ -410,32 +408,73 @@ func _update_cutaway() -> void:
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED if alpha < 0.98 else BaseMaterial3D.CULL_BACK
 
 
+var _trees: Array = []
+
+const WIND_SHADER := """
+shader_type spatial;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.x += sin(TIME * 1.3 + wp.x * 0.7 + wp.z * 0.5) * 0.03 * wp.y;
+	VERTEX.z += cos(TIME * 1.1 + wp.x * 0.5) * 0.02 * wp.y;
+}
+void fragment() { ALBEDO = pow(COLOR.rgb, vec3(2.2)); ROUGHNESS = 0.9; }
+"""
+
+## One MultiMesh per tree part (trunk, crown, pine cone) instead of ~4 nodes per tree; wind runs in the shader.
+func _flush_trees() -> void:
+	var sh := Shader.new(); sh.code = WIND_SHADER
+	var mat := ShaderMaterial.new(); mat.shader = sh
+	var parts: Dictionary = {}   # key -> {mesh, xf: Array[Transform3D], col: Array[Color]}
+	var crowns := ["#477653", "#5b875b", "#6d925e"]
+	for item in _trees:
+		var p := Vector3(float(item["x"]) + 0.5, 0.0, float(item["y"]) + 0.5)
+		var v: int = int(item["v"])
+		var j: float = Style.hash2(int(item["x"]), int(item["y"]))
+		var sc: float = 0.85 + j * 0.35
+		var base := Basis(Vector3.UP, j * TAU).scaled(Vector3.ONE * sc)
+		_tree_part(parts, "trunk", Transform3D(base, p + Vector3(0, 0.65 * sc, 0)), Color("#72523a"))
+		var col := Color(crowns[v % 3]).lightened(j * 0.12)
+		if v == 2:
+			for i in 2:
+				_tree_part(parts, "cone%d" % i, Transform3D(base, p + Vector3(0, (1.25 + float(i) * 0.62) * sc, 0)), col)
+		else:
+			_tree_part(parts, "crown%d" % v, Transform3D(base, p + Vector3(0, 1.55 * sc, 0)), col)
+	for key in parts:
+		var d: Dictionary = parts[key]
+		var xf: Array = d["xf"]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = d["mesh"]
+		mm.instance_count = xf.size()
+		for i in xf.size():
+			mm.set_instance_transform(i, xf[i])
+			mm.set_instance_color(i, (d["col"] as Array)[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm; mmi.material_override = mat
+		_geo.add_child(mmi)
+
+func _tree_part(parts: Dictionary, key: String, xf: Transform3D, col: Color) -> void:
+	if not parts.has(key):
+		var mesh: Mesh
+		if key == "trunk":
+			var bm := BoxMesh.new(); bm.size = Vector3(0.16, 1.3, 0.16); mesh = bm
+		elif key.begins_with("cone"):
+			var cm := CylinderMesh.new(); cm.top_radius = 0.04
+			cm.bottom_radius = 0.52 - float(key.substr(4).to_int()) * 0.14; cm.height = 0.95; mesh = cm
+		else:
+			var sm := SphereMesh.new(); sm.radius = 0.55 + float(key.substr(5).to_int()) * 0.06; sm.height = 1.25; mesh = sm
+		parts[key] = {"mesh": mesh, "xf": [], "col": []}
+	(parts[key]["xf"] as Array).append(xf)
+	(parts[key]["col"] as Array).append(col)
+
 func _build_decor() -> void:
 	_lamp_head = _emissive("#f5d994", Color("#ffcf83"), 1.5)
 	for item in world.decor:
 		var x := float(item["x"])+0.5; var z := float(item["y"])+0.5
 		match str(item["k"]):
 			"tree":
-				var tree := Node3D.new(); tree.position=Vector3(x,0,z); _geo.add_child(tree)
-				_box(tree,Vector3(0,0.65,0),Vector3(0.16,1.3,0.16),_mat("#72523a"),"Trunk")
-				var leaf := _mat(["#477653","#5b875b","#6d925e"][int(item["v"])%3])
-				var sway_phase := Style.hash2(int(item["x"]), int(item["y"])) * 6.28
-				if int(item["v"]) == 2:
-					# pine: two stacked cones
-					for i in 2:
-						var pine := MeshInstance3D.new(); var cone := CylinderMesh.new()
-						cone.top_radius = 0.04; cone.bottom_radius = 0.52 - float(i) * 0.14; cone.height = 0.95
-						pine.mesh = cone; pine.material_override = leaf
-						pine.position = Vector3(0, 1.25 + float(i) * 0.62, 0)
-						tree.add_child(pine)
-						_sway.append({"n": pine, "p": sway_phase + float(i)})
-				else:
-					var crown := MeshInstance3D.new(); var sphere := SphereMesh.new()
-					sphere.radius = 0.55 + float(int(item["v"])) * 0.06; sphere.height = 1.25
-					crown.mesh = sphere; crown.material_override = leaf
-					crown.position = Vector3(0, 1.55, 0)
-					tree.add_child(crown)
-					_sway.append({"n": crown, "p": sway_phase})
+				_trees.append(item)
 			"lamp":
 				var lamp := Node3D.new(); lamp.position=Vector3(x,0,z); _geo.add_child(lamp)
 				_box(lamp,Vector3(0,0.9,0),Vector3(0.07,1.8,0.07),_mat("#424b4b"))
@@ -445,20 +484,13 @@ func _build_decor() -> void:
 				var bench := Node3D.new(); bench.position=Vector3(x,0,z); _geo.add_child(bench)
 				_box(bench,Vector3(0,0.28,0),Vector3(0.8,0.12,0.28),_mat("#946b45"))
 				for xx in [-0.28,0.28]: _box(bench,Vector3(xx,0.12,0),Vector3(0.07,0.28,0.07),_mat("#4b4b45"))
+	_flush_trees()
 
 func _process(_delta: float) -> void:
 	if actors != null: actors.update_citizens(alpha)
 	if world != null:
 		_update_cutaway()
-		_update_sway(_delta)
 		_update_event_fx(_delta)
-
-## Trees breathe a little so the town is never perfectly still.
-func _update_sway(delta: float) -> void:
-	_sway_t += delta
-	for item in _sway:
-		var n: Node3D = item["n"]
-		n.rotation.z = sin(_sway_t * 1.3 + float(item["p"])) * 0.035
 
 ## Wall height per building type; event effects reuse it to sit on the roof.
 func _building_height(b: Building) -> float:
