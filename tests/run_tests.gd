@@ -158,6 +158,14 @@ func _init() -> void:
 	var mus := SoundSystem._make_music(false)
 	_check(mus.data.size() == 8 * SoundSystem.RATE * 2 and mus.data.count(0) < mus.data.size(), "synth music has the expected length and is not silent")
 
+	var fake: Array = [
+		{"day": 1, "time": "10:00", "type": "social_event", "actor_name": "Ali", "action": "fell_in_love", "reason": "x", "details": {"with": "Sara"}},
+		{"day": 2, "time": "11:00", "type": "social_event", "actor_name": "Sara", "action": "conflict_escalated", "reason": "y", "details": {"with": "Ali"}},
+		{"day": 2, "time": "12:00", "type": "politics_event", "actor_name": "Ali", "action": "elected_mayor", "reason": "tight_race", "details": {}}]
+	_check(Director.score(fake[2]) == 10 and Director.score(fake[0]) == 6, "director scores events (tight race bonus)")
+	_check(Director.arcs(fake).size() == 1 and Director.arc_text(Director.arcs(fake)[0]) == "Ali & Sara: fell_in_love > conflict_escalated", "director finds a two-step love arc")
+	_check(Director.day_md(fake, 2).contains("conflict_escalated") and not Director.day_md(fake, 2).contains("fell_in_love **"), "day timeline only has that day")
+
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
 	var loaded := SaveSystem.load_slot("test_slot")

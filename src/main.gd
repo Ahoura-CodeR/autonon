@@ -13,6 +13,8 @@ var hud: Hud
 var post: PostFx
 var speed_index: int = 1
 var sound: SoundSystem
+var _run_start_ms := 0
+var _highlights: Array = []
 var accum: float = 0.0
 var seed_value: int = DEFAULT_SEED
 var _args: Dictionary = {}
@@ -72,9 +74,43 @@ func _attach(w: World) -> void:
 	view.setup(world)
 	hud.set_world(world)
 	sound.set_world(world)
+	world.event_logged.connect(_on_story_event)
+	_run_start_ms = Time.get_ticks_msec()
+	_highlights.clear()
 	camera.world_size = Vector2(world.map_size)
 	camera.fit_to_world()
 	accum = 0.0
+
+
+## Story director hook: cut the camera to big events and log them with wall-clock time for editing.
+func _on_story_event(e: Dictionary) -> void:
+	var sc := Director.score(e)
+	if sc < 5:
+		return
+	var sec := float(Time.get_ticks_msec() - _run_start_ms) / 1000.0
+	_highlights.append("| %d:%02d | %s | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, e.get("actor_name", "city"), e.get("action", ""), e.get("reason", ""), sc])
+	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
+	if c != null and not c.inside:
+		camera.cut_to(Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5), 14.0)
+
+
+func _write_story() -> void:
+	DirAccess.make_dir_recursive_absolute("user://reports")
+	var base := "user://reports/story_seed%d_day%d" % [world.seed_value, world.day()]
+	var f := FileAccess.open(base + ".md", FileAccess.WRITE)
+	f.store_string(Director.day_md(world.eventlog.entries))
+	f.close()
+	f = FileAccess.open(base + ".jsonl", FileAccess.WRITE)
+	f.store_string(Director.day_jsonl(world.eventlog.entries))
+	f.close()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
+	f = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
+	f.store_string("# Highlights (seed %d)\n\n| video time | who | what | why | drama |\n|---|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)])
+	f.close()
+	hud.toast("Story saved: " + ProjectSettings.globalize_path(base + ".md"), UiTheme.GOOD)
+	var ar := Director.arcs(world.eventlog.entries)
+	if not ar.is_empty():
+		hud.toast("Arc: " + Director.arc_text(ar[0]))
 
 
 func set_speed(index: int) -> void:
@@ -137,6 +173,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle("events")
 			KEY_R:
 				hud.toggle("report")
+			KEY_T:
+				_write_story()
 			KEY_M:
 				hud.toast("Sound: %s" % ("off" if sound.toggle_mute() else "on"))
 			KEY_N:

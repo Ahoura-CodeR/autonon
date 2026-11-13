@@ -132,6 +132,15 @@ func _read_keys(delta: float) -> void:
 	_goal.z += dir.y * focus_dist * delta * 0.8
 
 
+## Story cut: jump the director shot to a dramatic event; the shot timer keeps it from hopping every second.
+func cut_to(p: Vector3, dist: float) -> void:
+	if mode != Mode.DIRECTOR or _shot_timer > SHOT_SECONDS - 3.0:
+		return
+	_goal = p
+	focus_dist = dist
+	_shot_timer = SHOT_SECONDS
+
+
 func _director_step(delta: float) -> void:
 	_shot_timer -= delta
 	if _shot_timer > 0.0:
