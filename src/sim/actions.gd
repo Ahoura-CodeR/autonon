@@ -426,6 +426,7 @@ static func _do_steal(c: Citizen, w: World, b: Building) -> void:
 				Social.theft_witnessed(w, e, c)
 				break
 		w.count("thefts_caught")
+		Society.arrest(w, c, "theft", 0.5)
 		w.log_event("emergency_response", c.id, "theft_caught", "starvation", {"place": b.name, "fine": snappedf(fine, 0.1)}, "warn")
 	else:
 		b.take_stock(item, 2.0)

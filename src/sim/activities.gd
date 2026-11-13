@@ -314,6 +314,7 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 		c.cool["act_" + str(def["id"])] = w.tick + 720
 		w.count("crimes")
 		var victim := _nearby_partner(c, w, bid)
+		Society.arrest(w, c, str(def["id"]), 0.6 if victim != null else 0.2)
 		if victim != null:
 			var rv: Dictionary = victim.relation(c.id)
 			rv["cf"] = minf(100.0, float(rv["cf"]) + 12.0)

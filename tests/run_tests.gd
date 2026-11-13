@@ -121,6 +121,19 @@ func _init() -> void:
 	b.run_ticks(2000)
 	_check(JSON.stringify(a.to_dict(), "", true) == JSON.stringify(b.to_dict(), "", true), "same seed gives identical state after 2000 ticks")
 
+	# society: election + arrest
+	var sw := World.new_game(77, cfg)
+	sw.run_ticks(World.TICKS_PER_DAY * 9)
+	_check(sw.gov.has("mayor") and sw.citizens.has(int(sw.gov["mayor"])), "a mayor was elected by day 9")
+	var thief: Citizen = sw.citizen_list[0]
+	thief.alive = true
+	var before := thief.money
+	for i in 30:
+		Society.arrest(sw, thief, "test", 1.0)
+	_check(Society.jailed(thief, sw) and thief.state == "jailed", "arrest jails the culprit")
+	sw.run_ticks(World.TICKS_PER_DAY * 3)
+	_check(not Society.jailed(thief, sw) and thief.state != "jailed", "sentence ends with release")
+
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
 	var loaded := SaveSystem.load_slot("test_slot")

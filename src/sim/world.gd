@@ -34,6 +34,7 @@ var money_injected: float = 0.0         # exports (money entering the city)
 var money_drained: float = 0.0          # overhead / outside spending (money leaving)
 var initial_money: float = 0.0
 var next_event_id: int = 1
+var gov: Dictionary = {}                # mayor, tax, elected_day, votes
 
 
 static func load_config(path: String = CONFIG_PATH) -> Dictionary:
@@ -241,6 +242,7 @@ func _daily() -> void:
 			Decision.update_switch_urge(c, self)
 			Decision.refresh_goal(c, self)
 	Demography.daily(self)
+	Society.daily(self)
 	WorldEvents.daily(self)
 	day_started.emit(day())
 
@@ -411,7 +413,7 @@ func to_dict() -> Dictionary:
 	return {
 		"seed": str(seed_value), "rng_state": str(rng.state), "tick": tick,
 		"buildings": bl, "citizens": cl, "decor": decor.duplicate(true),
-		"events": active_events.duplicate(true), "next_event_id": next_event_id,
+		"events": active_events.duplicate(true), "next_event_id": next_event_id, "gov": gov.duplicate(true),
 		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
 		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(), "pace": pace.duplicate(),
 		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
@@ -443,6 +445,16 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 		ev["start"] = int(ev["start"])
 		ev["end"] = int(ev["end"])
 	w.next_event_id = int(d.get("next_event_id", 1))
+	for k in d.get("gov", {}):
+		w.gov[k] = d["gov"][k]
+	if w.gov.has("mayor"):
+		w.gov["mayor"] = int(w.gov["mayor"])
+		w.gov["elected_day"] = int(w.gov["elected_day"])
+		w.gov["tax"] = float(w.gov["tax"])
+		var vv: Array = []
+		for x in w.gov["votes"]:
+			vv.append(int(x))
+		w.gov["votes"] = vv
 	w.history = d.get("history", []).duplicate(true)
 	w.hourly = d.get("hourly", []).duplicate(true)
 	w.pair_flags = d.get("pair_flags", {}).duplicate(true)

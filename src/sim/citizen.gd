@@ -44,6 +44,7 @@ var job_cooldown: int = 0
 var switch_urge: float = 0.0
 var cool: Dictionary = {}             # "type_building" -> tick until which that option is skipped
 var stats: Dictionary = {}
+var jail_until: int = 0               # tick of release; 0 = free
 var emote: Dictionary = {}            # presentation hint only
 
 
@@ -218,8 +219,8 @@ func _update_mood() -> void:
 		mood_key = "neutral"
 
 
-func die(w: World) -> void:
-	var cause := "starvation" if hunger <= 0.0 else "exhaustion"
+func die(w: World, why: String = "") -> void:
+	var cause := why if why != "" else ("starvation" if hunger <= 0.0 else "exhaustion")
 	Economy.leave_job(w, self, "death", false, true)
 	alive = false
 	state = "dead"
@@ -245,7 +246,7 @@ func to_dict() -> Dictionary:
 		"health": health, "alive": alive, "rel": r, "memories": memories.duplicate(true), "goal": goal.duplicate(),
 		"act": act.duplicate(), "state": state, "pos": [pos.x, pos.y], "inside": inside,
 		"next_decide": next_decide, "job_cooldown": job_cooldown, "switch_urge": switch_urge,
-		"cool": cool.duplicate(), "stats": stats.duplicate(true),
+		"cool": cool.duplicate(), "stats": stats.duplicate(true), "jail_until": jail_until,
 	}
 
 
@@ -305,4 +306,5 @@ static func from_dict(d: Dictionary) -> Citizen:
 	for k in d.get("cool", {}):
 		c.cool[k] = int(d["cool"][k])
 	c.stats = d.get("stats", {}).duplicate(true)
+	c.jail_until = int(d.get("jail_until", 0))
 	return c

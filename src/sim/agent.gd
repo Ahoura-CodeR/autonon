@@ -9,6 +9,9 @@ static func step(c: Citizen, w: World) -> void:
 	c.update_needs(w)
 	if not c.alive:
 		return
+	if Society.jailed(c, w) or c.jail_until > 0:
+		Society.jail_step(c, w)
+		return
 	match c.state:
 		"moving":
 			Actions.move_step(c, w)

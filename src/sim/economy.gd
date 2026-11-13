@@ -39,7 +39,7 @@ static func sell(w: World, seller: Building, buyer: Citizen, item: String, qty: 
 		return
 	var total := unit * float(qty)
 	buyer.money -= total
-	var tax := total * w.ec("tax_rate")
+	var tax := total * Society.tax(w)
 	seller.cash += total - tax
 	var hall := w.first_of_type("townhall")
 	if hall != null:
