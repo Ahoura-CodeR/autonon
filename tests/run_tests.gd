@@ -41,7 +41,7 @@ func _init() -> void:
 	_check(not cfg.is_empty(), "config loads")
 
 	var w := World.new_game(1234, cfg)
-	_check(w.citizen_list.size() == 15, "15 citizens spawned")
+	_check(w.citizen_list.size() == int(cfg["sim"]["population"]), "citizens spawned (%d)" % w.citizen_list.size())
 	var doors_ok := true
 	for b in w.building_list:
 		if not w.reach.has(b.door):
@@ -135,6 +135,7 @@ func _init() -> void:
 
 	# crisis event
 	var e := World.new_game(7, cfg)
+	e.cfg["sim"]["random_events"] = false      # isolate this check from random weather
 	e.run_ticks(2 * 1440)
 	var farm_before := e.first_of_type("farm").stock_of("produce")
 	_check(e.trigger_event("food_shortage"), "food shortage can be triggered")

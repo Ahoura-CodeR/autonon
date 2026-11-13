@@ -69,6 +69,9 @@ func _label(text: String, y: float, size: int, pixel: float, color: Color) -> La
 	l.outline_modulate = Color(0.04, 0.07, 0.09, 0.9)
 	l.modulate = color
 	l.position = Vector3(0, y, 0)
+	var f := UiTheme.font(false)
+	if f != null:
+		l.font = f
 	return l
 
 ## Body, head, arms and legs as separate meshes on joint pivots. Swap with a .glb when one exists.

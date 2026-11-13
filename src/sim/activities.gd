@@ -1,0 +1,350 @@
+class_name Activities
+extends RefCounted
+## Data-driven activity catalog (data/activities.json).
+## The simulation picks activities by utility; the view reads pose/prop/fx/sfx from the same entry.
+
+const PATH := "res://data/activities.json"
+const LOVE := ["date", "confess_love", "kiss", "gift", "invite_home"]
+
+# Venue types that do not exist yet reuse a stand-in building until phase C/B add the real ones.
+const ALIAS := {
+	"restaurant": "cafe", "bar": "cafe", "club": "cafe", "gym": "cafe", "cinema": "cafe",
+	"library": "townhall", "school": "townhall", "university": "townhall", "hospital": "townhall",
+	"court": "townhall", "prison": "townhall", "bank": "townhall", "office": "workshop",
+	"park": "outdoor", "station": "outdoor",
+}
+
+static var _defs: Array = []
+static var _by_id: Dictionary = {}
+
+
+static func all() -> Array:
+	if _defs.is_empty():
+		_load()
+	return _defs
+
+
+static func _load() -> void:
+	var f := FileAccess.open(PATH, FileAccess.READ)
+	if f == null:
+		push_warning("Activities: cannot open " + PATH)
+		return
+	var text := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("Activities: bad json")
+		return
+	var rows: Array = (parsed as Dictionary).get("activities", [])
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = row
+		_defs.append(d)
+		_by_id[str(d.get("id", ""))] = d
+
+
+static func get_def(id: String) -> Dictionary:
+	if _by_id.is_empty():
+		_load()
+	return _by_id.get(id, {})
+
+
+static func has(id: String) -> bool:
+	return not get_def(id).is_empty()
+
+
+## The pose/prop/fx used while doing a job at this kind of building.
+static func for_job(w: World, btype: String) -> Dictionary:
+	var hits: Array = []
+	for d in all():
+		if bool(d.get("job", false)) and (btype in d.get("loc", [])):
+			hits.append(d)
+	if hits.is_empty():
+		return {}
+	return hits[w.tick % hits.size()]
+
+
+static func _in_hours(minute: int, hours: Array) -> bool:
+	if hours.size() != 2:
+		return true
+	var a := int(float(hours[0]) * 60.0)
+	var b := int(float(hours[1]) * 60.0)
+	if b <= 1440:
+		return minute >= a and minute <= b
+	return minute >= a or minute <= (b - 1440)
+
+
+static func _urg(c: Citizen, key: String) -> float:
+	match key:
+		"hunger": return Citizen.urg(c.hunger)
+		"energy": return Citizen.urg(c.energy)
+		"social": return Citizen.urg(c.social)
+		"hygiene": return Citizen.urg(c.hygiene)
+		"fun": return Citizen.urg(c.fun)
+		"meaning": return Citizen.urg(c.meaning)
+		"health": return Citizen.urg(c.health)
+	return 0.0
+
+
+static func _add_need(c: Citizen, key: String, delta: float) -> void:
+	match key:
+		"hunger": c.hunger = clampf(c.hunger + delta, 0.0, 100.0)
+		"energy": c.energy = clampf(c.energy + delta, 0.0, 100.0)
+		"social": c.social = clampf(c.social + delta, 0.0, 100.0)
+		"hygiene": c.hygiene = clampf(c.hygiene + delta, 0.0, 100.0)
+		"fun": c.fun = clampf(c.fun + delta, 0.0, 100.0)
+		"meaning": c.meaning = clampf(c.meaning + delta, 0.0, 100.0)
+		"health": c.health = clampf(c.health + delta, 0.0, 100.0)
+
+
+## Building ids allowed by this activity; -1 means "anywhere outdoors".
+static func venues(w: World, def: Dictionary) -> Array:
+	var out: Array = []
+	for tag in def.get("loc", []):
+		var t := str(tag)
+		if t == "outdoor":
+			out.append(-1)
+			continue
+		var ty := str(ALIAS.get(t, t))
+		if ty == "outdoor":
+			out.append(-1)
+			continue
+		for b in w.buildings_of_type(ty):
+			out.append(b.id)
+	return out
+
+
+## Nearest allowed venue for this citizen, -1 for outdoors, -2 when nothing fits.
+static func pick_venue(c: Citizen, w: World, def: Dictionary) -> int:
+	var tags: Array = def.get("loc", [])
+	if c.home >= 0 and tags.has("house"):
+		return c.home
+	var ids := venues(w, def)
+	if ids.is_empty():
+		return -2
+	var best := -2
+	var best_d := 1.0e9
+	for raw in ids:
+		var id := int(raw)
+		if id < 0:
+			return -1
+		var b: Building = w.buildings.get(id)
+		if b == null:
+			continue
+		var d := Vector2(c.pos).distance_to(Vector2(b.door))
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+
+static func eligible(w: World, c: Citizen, def: Dictionary) -> bool:
+	if bool(def.get("job", false)) or bool(def.get("later", false)):
+		return false
+	if not _in_hours(w.minute_of_day(), def.get("hours", [])):
+		return false
+	if c.money + float(def.get("money", 0)) < 0.0:
+		return false
+	if int(c.cool.get("act_" + str(def["id"]), 0)) > w.tick:
+		return false
+	var id := str(def["id"])
+	if (id in LOVE) and partner_of(c, w, 25.0) == null:
+		return false
+	if str(def["cls"]) == "crime":
+		if int(w.counts.get("crimes", 0)) + _active_crimes(w) >= int(w.sm("max_crimes_per_day")):
+			return false
+		var pressure := c.money < 40.0 or c.hunger < 30.0 or c.mood_v < 45.0
+		if not pressure and c.t("violence") < 0.5:
+			return false
+	return pick_venue(c, w, def) != -2
+
+
+## Crimes already in progress, so the per-day budget is not blown by parallel actors.
+static func _active_crimes(w: World) -> int:
+	var n := 0
+	for o in w.citizen_list:
+		if not o.alive or str(o.act.get("type", "")) != "activity":
+			continue
+		var d := get_def(str(o.act.get("aid", "")))
+		if str(d.get("cls", "")) == "crime":
+			n += 1
+	return n
+
+
+## Closest person this citizen would do a love/date activity with (friendship gate).
+static func partner_of(c: Citizen, w: World, min_fr: float) -> Citizen:
+	var best: Citizen = null
+	var best_fr := min_fr
+	for o in w.citizen_list:
+		if o == c or not o.alive:
+			continue
+		var r: Dictionary = c.rel.get(o.id, {})
+		if r.is_empty():
+			continue
+		var fr := float(r.get("fr", 0.0))
+		if fr >= best_fr:
+			best_fr = fr
+			best = o
+	return best
+
+
+## Utility in the same 0..1.3 band the hand-written candidates use.
+static func utility(w: World, c: Citizen, def: Dictionary) -> float:
+	var u := 0.0
+	var need: Dictionary = def.get("need", {})
+	for k in need:
+		var d := float(need[k])
+		if d > 0.0:
+			u += (d / 35.0) * _urg(c, str(k))
+		else:
+			u += d / 260.0
+	var cost := float(def.get("money", 0))
+	if cost < 0.0:
+		u -= (-cost) / maxf(30.0, c.money * 0.6) * 0.5
+	var cls := str(def["cls"])
+	match cls:
+		"leisure":
+			u *= 1.0 + 0.5 * (c.t("laziness") - 0.35)
+		"social":
+			u *= 1.0 + 0.6 * (c.t("sociability") - 0.5)
+		"study":
+			u *= 1.0 + 0.7 * (c.t("curiosity") - 0.5)
+		"crime":
+			u *= 1.0 + 1.2 * (c.t("risk") - 0.4) + 0.8 * (c.t("violence") - 0.4)
+	if cls == "crime":
+		# pressure model: violent, risk-seeking, broke or bitter people commit crimes
+		u += 0.16 + 0.45 * c.t("violence") + 0.30 * c.t("risk") + 0.25 * c.t("greed")
+		if c.mood_v < 50.0:
+			u += 0.22
+		if c.money < 40.0:
+			u += 0.30
+		if c.hunger < 30.0:
+			u += 0.20
+	if str(def["id"]) in LOVE:
+		var mate := partner_of(c, w, 25.0)
+		if mate != null:
+			var fr := float(c.rel.get(mate.id, {}).get("fr", 0.0))
+			u *= 1.0 + fr / 120.0
+	u *= 0.85 + float(c.mood_v) / 400.0
+	if c.job >= 0 and cls != "work":
+		var jb: Building = w.buildings.get(c.job)
+		if jb != null and jb.in_shift(w.minute_of_day(), 15):
+			u *= 0.45
+	return clampf(u, 0.0, 1.35)
+
+
+## Best few activities for this citizen, shaped like the other action candidates.
+static func top_candidates(w: World, c: Citizen, limit: int) -> Array:
+	var scored: Array = []
+	for def in all():
+		if not eligible(w, c, def):
+			continue
+		var s := utility(w, c, def)
+		if s < 0.12:
+			continue
+		scored.append({"score": s, "aid": str(def["id"]), "def": def})
+	if scored.is_empty():
+		return []
+	scored.sort_custom(func(a, b): return float(a["score"]) > float(b["score"]))
+	var out: Array = []
+	for i in mini(limit, scored.size()):
+		var item: Dictionary = scored[i]
+		var def: Dictionary = item["def"]
+		out.append({
+			"type": "activity", "aid": str(item["aid"]),
+			"building": pick_venue(c, w, def), "score": float(item["score"]),
+			"reason": _reason(c, def),
+		})
+	return out
+
+
+## Human-readable cause, logged with the event so the video narration can explain the choice.
+static func _reason(c: Citizen, def: Dictionary) -> String:
+	var best := ""
+	var best_u := 0.0
+	var need: Dictionary = def.get("need", {})
+	for k in need:
+		var u := _urg(c, str(k))
+		if u > best_u:
+			best_u = u
+			best = str(k)
+	var who := "for_%s" % best if best != "" else "routine"
+	if str(def["cls"]) == "crime":
+		who += "_and_broke" if c.money < 25.0 else ""
+	return who
+
+
+static func apply_tick(c: Citizen, def: Dictionary) -> void:
+	var dur := maxf(1.0, float(def.get("mins", 30)))
+	var need: Dictionary = def.get("need", {})
+	for k in need:
+		_add_need(c, str(k), float(need[k]) / dur)
+
+
+static func pose_of(def: Dictionary) -> String:
+	return str(def.get("pose", "idle"))
+
+
+## Effects that land once, when the activity finishes.
+static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: String) -> void:
+	var cost := float(def.get("money", 0))
+	if cost < 0.0:
+		var paid := minf(c.money, -cost)
+		c.money -= paid
+		if bid >= 0 and w.buildings.has(bid):
+			(w.buildings[bid] as Building).cash += paid      # the venue earns it
+		else:
+			w.money_drained += paid                          # paid to the outside world
+	var drama := int(def.get("drama", 0))
+	var cls := str(def["cls"])
+	var place := "-"
+	if bid >= 0 and w.buildings.has(bid):
+		place = (w.buildings[bid] as Building).name
+	if drama >= 4:
+		var valence := 0.7 if cls != "crime" else -0.6
+		c.add_memory(w.tick, str(def["id"]), -1, bid, valence, 0.7, w.mem_cap())
+	match str(def.get("fx", "")):
+		"heart": c.emote = {"kind": "heart", "until": w.tick + 14}
+		"star": c.emote = {"kind": "bolt", "until": w.tick + 10}
+		"chat": c.emote = {"kind": "chat", "until": w.tick + 8}
+		"coins": c.emote = {"kind": "coin", "until": w.tick + 8}
+		"steam": c.emote = {"kind": "eat", "until": w.tick + 10}
+	if cls == "crime":
+		c.cool["act_" + str(def["id"])] = w.tick + 720
+		w.count("crimes")
+		var victim := _nearby_partner(c, w, bid)
+		if victim != null:
+			var rv: Dictionary = victim.relation(c.id)
+			rv["cf"] = minf(100.0, float(rv["cf"]) + 12.0)
+			rv["tr"] = clampf(float(rv["tr"]) - 10.0, -100.0, 100.0)
+			victim.add_memory(w.tick, "was_harmed", c.id, bid, -0.9, 0.8, w.mem_cap())
+			c.add_memory(w.tick, "hurt_someone", victim.id, bid, -0.3, 0.5, w.mem_cap())
+	if str(def["id"]) in LOVE:
+		for lid in LOVE:
+			c.cool["act_" + lid] = w.tick + 420
+	if str(def["id"]) == "date" or str(def["id"]) == "confess_love":
+		w.count("dates")
+	if cls == "social" or str(def["id"]) == "date":
+		var partner := _nearby_partner(c, w, bid)
+		if partner != null:
+			Social.interact(w, c, partner, "venue")
+	if drama >= 4 or bool(def.get("log", false)):
+		w.log_event("activity_event", c.id, str(def["id"]), reason,
+			{"place": place, "drama": drama}, "warn" if drama >= 6 else "info")
+
+
+static func _nearby_partner(c: Citizen, w: World, bid: int) -> Citizen:
+	var best: Citizen = null
+	var best_d := 6.0
+	for o in w.citizen_list:
+		if o == c or not o.alive or o.inside:
+			continue
+		var d := Vector2(o.pos).distance_to(Vector2(c.pos))
+		if d > best_d:
+			continue
+		if bid >= 0 and not (o.state == "acting" and int(o.act.get("building", -2)) == bid):
+			continue
+		best_d = d
+		best = o
+	return best

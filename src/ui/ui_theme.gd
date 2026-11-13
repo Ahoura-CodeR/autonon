@@ -12,6 +12,17 @@ const GOOD := Color("#83c9a5")
 const WARN := Color("#e9bd70")
 const BAD := Color("#e47e70")
 
+const FONT_REGULAR := "res://assets/fonts/Vazirmatn-Regular.ttf"
+const FONT_BOLD := "res://assets/fonts/Vazirmatn-Bold.ttf"
+
+
+## Persian-capable UI font (OFL). Used for every Label/Button so Persian text shapes correctly.
+static func font(bold: bool = false) -> Font:
+	var path := FONT_BOLD if bold else FONT_REGULAR
+	if ResourceLoader.exists(path):
+		return load(path) as Font
+	return null
+
 
 static func box(bg: Color, border: Color, radius: int = 8, margin: int = 10, border_w: int = 1) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -25,6 +36,10 @@ static func box(bg: Color, border: Color, radius: int = 8, margin: int = 10, bor
 
 static func make() -> Theme:
 	var th := Theme.new()
+	var f := font(false)
+	if f != null:
+		th.default_font = f
+		th.default_font_size = 13
 	th.set_stylebox("panel", "PanelContainer", box(Color("#111e20", 0.96), BORDER, 12, 10))
 	th.set_color("font_color", "Label", TEXT)
 	th.set_font_size("font_size", "Label", 13)

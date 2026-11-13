@@ -1,0 +1,1343 @@
+{
+ "version": 1,
+ "activities": [
+  {
+   "id": "sleep_home",
+   "fa": "خواب در خانه",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "sleep",
+   "mins": 480,
+   "fx": "zzz",
+   "sfx": "sleep",
+   "need": {
+    "energy": 65
+   }
+  },
+  {
+   "id": "shower",
+   "fa": "دوش گرفتن",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "idle",
+   "mins": 25,
+   "fx": "steam",
+   "sfx": "water",
+   "need": {
+    "hygiene": 70,
+    "energy": 5
+   }
+  },
+  {
+   "id": "eat_home",
+   "fa": "خوردن در خانه",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "eat",
+   "mins": 35,
+   "prop": "plate",
+   "fx": "steam",
+   "sfx": "eat",
+   "need": {
+    "hunger": 45
+   }
+  },
+  {
+   "id": "cook_home",
+   "fa": "آشپزی خانگی",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "cook",
+   "mins": 50,
+   "prop": "pan",
+   "fx": "steam",
+   "sfx": "cook",
+   "need": {
+    "hunger": 15,
+    "fun": 10
+   }
+  },
+  {
+   "id": "grocery",
+   "fa": "خرید خواروبار",
+   "cls": "base",
+   "loc": [
+    "market"
+   ],
+   "pose": "shop",
+   "mins": 30,
+   "prop": "bag",
+   "sfx": "shop",
+   "need": {
+    "hunger": 5,
+    "fun": 6
+   },
+   "money": -12,
+   "hours": [
+    8,
+    21
+   ],
+   "drama": -12
+  },
+  {
+   "id": "toilet",
+   "fa": "دستشویی",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "idle",
+   "mins": 10,
+   "need": {
+    "hygiene": 10
+   }
+  },
+  {
+   "id": "tidy_home",
+   "fa": "مرتب‌کردن خانه",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "cook",
+   "mins": 40,
+   "prop": "broom",
+   "fx": "dust",
+   "need": {
+    "hygiene": 12,
+    "fun": -4,
+    "meaning": 4
+   }
+  },
+  {
+   "id": "nap",
+   "fa": "چرت کوتاه",
+   "cls": "base",
+   "loc": [
+    "house"
+   ],
+   "pose": "sleep",
+   "mins": 60,
+   "fx": "zzz",
+   "need": {
+    "energy": 30
+   }
+  },
+  {
+   "id": "desk_office",
+   "fa": "کار پشت میز",
+   "cls": "work",
+   "loc": [
+    "workshop",
+    "townhall"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "laptop",
+   "sfx": "typing",
+   "need": {
+    "energy": -8,
+    "meaning": 10
+   },
+   "hours": [
+    8,
+    18
+   ],
+   "job": true
+  },
+  {
+   "id": "shop_sell",
+   "fa": "فروش در مغازه",
+   "cls": "work",
+   "loc": [
+    "market"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "money",
+   "fx": "coins",
+   "sfx": "cash",
+   "need": {
+    "energy": -10,
+    "social": 8
+   },
+   "hours": [
+    8,
+    20
+   ],
+   "job": true
+  },
+  {
+   "id": "cook_restaurant",
+   "fa": "آشپزی حرفه‌ای",
+   "cls": "work",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "cook",
+   "mins": 240,
+   "prop": "pan",
+   "fx": "steam",
+   "sfx": "cook",
+   "need": {
+    "energy": -12,
+    "fun": 6
+   },
+   "hours": [
+    8,
+    23
+   ],
+   "job": true
+  },
+  {
+   "id": "barista",
+   "fa": "قهوه‌ساز",
+   "cls": "work",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "cup",
+   "fx": "steam",
+   "sfx": "coffee",
+   "need": {
+    "energy": -8,
+    "social": 8
+   },
+   "hours": [
+    7,
+    20
+   ],
+   "job": true
+  },
+  {
+   "id": "nurse",
+   "fa": "پرستاری",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "clipboard",
+   "need": {
+    "energy": -12,
+    "meaning": 14
+   },
+   "hours": [
+    6,
+    22
+   ],
+   "job": true
+  },
+  {
+   "id": "doctor",
+   "fa": "ویزیت بیمار",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "clipboard",
+   "need": {
+    "energy": -12,
+    "meaning": 16
+   },
+   "hours": [
+    8,
+    18
+   ],
+   "job": true
+  },
+  {
+   "id": "teach",
+   "fa": "درس دادن",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "talk",
+   "mins": 200,
+   "prop": "book",
+   "need": {
+    "energy": -8,
+    "meaning": 14
+   },
+   "hours": [
+    8,
+    15
+   ],
+   "job": true
+  },
+  {
+   "id": "police_patrol",
+   "fa": "گشت پلیس",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "walk",
+   "mins": 240,
+   "prop": "baton",
+   "need": {
+    "energy": -12,
+    "meaning": 10
+   },
+   "hours": [
+    6,
+    22
+   ],
+   "job": true
+  },
+  {
+   "id": "firefighter",
+   "fa": "آتش‌نشانی",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "hose",
+   "fx": "smoke",
+   "need": {
+    "energy": -16,
+    "meaning": 16
+   },
+   "hours": [
+    6,
+    22
+   ],
+   "job": true
+  },
+  {
+   "id": "drive_bus",
+   "fa": "رانندگی اتوبوس",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "drive",
+   "mins": 240,
+   "prop": "wheel",
+   "fx": "dust",
+   "need": {
+    "energy": -10
+   },
+   "hours": [
+    6,
+    22
+   ],
+   "job": true
+  },
+  {
+   "id": "construction",
+   "fa": "ساختمان‌سازی",
+   "cls": "work",
+   "loc": [
+    "workshop"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "hammer",
+   "fx": "spark",
+   "need": {
+    "energy": -18
+   },
+   "hours": [
+    7,
+    18
+   ],
+   "job": true
+  },
+  {
+   "id": "factory_line",
+   "fa": "خط کارخانه",
+   "cls": "work",
+   "loc": [
+    "workshop"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "tool",
+   "fx": "spark",
+   "need": {
+    "energy": -16
+   },
+   "hours": [
+    7,
+    19
+   ],
+   "job": true
+  },
+  {
+   "id": "manage",
+   "fa": "مدیریت",
+   "cls": "work",
+   "loc": [
+    "townhall",
+    "workshop"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "laptop",
+   "sfx": "typing",
+   "need": {
+    "energy": -6,
+    "meaning": 12
+   },
+   "hours": [
+    8,
+    18
+   ],
+   "job": true
+  },
+  {
+   "id": "bank_clerk",
+   "fa": "کارمند بانک",
+   "cls": "work",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "work",
+   "mins": 240,
+   "prop": "money",
+   "fx": "coins",
+   "sfx": "cash",
+   "need": {
+    "energy": -6
+   },
+   "hours": [
+    9,
+    17
+   ],
+   "job": true
+  },
+  {
+   "id": "read_book",
+   "fa": "کتاب خواندن",
+   "cls": "study",
+   "loc": [
+    "house",
+    "townhall"
+   ],
+   "pose": "study",
+   "mins": 60,
+   "prop": "book",
+   "sfx": "page",
+   "need": {
+    "fun": 14,
+    "meaning": 12
+   }
+  },
+  {
+   "id": "school_class",
+   "fa": "کلاس درس",
+   "cls": "study",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "study",
+   "mins": 180,
+   "prop": "book",
+   "sfx": "chalk",
+   "need": {
+    "fun": 6,
+    "meaning": 16
+   },
+   "hours": [
+    8,
+    14
+   ]
+  },
+  {
+   "id": "university",
+   "fa": "دانشگاه",
+   "cls": "study",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "study",
+   "mins": 240,
+   "prop": "book",
+   "sfx": "chalk",
+   "need": {
+    "fun": 8,
+    "meaning": 20
+   },
+   "hours": [
+    9,
+    17
+   ]
+  },
+  {
+   "id": "library_study",
+   "fa": "مطالعه در کتابخانه",
+   "cls": "study",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "study",
+   "mins": 120,
+   "prop": "book",
+   "sfx": "page",
+   "need": {
+    "fun": 10,
+    "meaning": 16
+   }
+  },
+  {
+   "id": "skill_course",
+   "fa": "دورهٔ مهارت",
+   "cls": "study",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "study",
+   "mins": 120,
+   "prop": "tool",
+   "need": {
+    "fun": 4,
+    "meaning": 14
+   },
+   "money": -10,
+   "hours": [
+    9,
+    19
+   ],
+   "drama": -10
+  },
+  {
+   "id": "cafe_sit",
+   "fa": "نشستن در کافه",
+   "cls": "leisure",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "sit",
+   "mins": 50,
+   "prop": "cup",
+   "fx": "steam",
+   "sfx": "coffee",
+   "need": {
+    "fun": 26,
+    "social": 14
+   },
+   "money": -6,
+   "hours": [
+    7,
+    23
+   ],
+   "drama": -6
+  },
+  {
+   "id": "restaurant_meal",
+   "fa": "غذای رستوران",
+   "cls": "leisure",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "eat",
+   "mins": 60,
+   "prop": "plate",
+   "fx": "steam",
+   "sfx": "eat",
+   "need": {
+    "hunger": 55,
+    "fun": 20
+   },
+   "money": -16,
+   "hours": [
+    11,
+    23
+   ],
+   "drama": -16
+  },
+  {
+   "id": "gym_workout",
+   "fa": "تمرین در باشگاه",
+   "cls": "leisure",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "exercise",
+   "mins": 70,
+   "prop": "dumbbell",
+   "fx": "sweat",
+   "need": {
+    "fun": 18,
+    "hygiene": -12,
+    "meaning": 8
+   },
+   "money": -8,
+   "hours": [
+    6,
+    22
+   ],
+   "drama": -8
+  },
+  {
+   "id": "park_walk",
+   "fa": "پیاده‌روی در پارک",
+   "cls": "leisure",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "walk",
+   "mins": 45,
+   "need": {
+    "fun": 16,
+    "energy": -4
+   }
+  },
+  {
+   "id": "park_run",
+   "fa": "دویدن",
+   "cls": "leisure",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "exercise",
+   "mins": 40,
+   "fx": "sweat",
+   "need": {
+    "fun": 14,
+    "hygiene": -14,
+    "energy": -8
+   }
+  },
+  {
+   "id": "picnic",
+   "fa": "پیک‌نیک",
+   "cls": "leisure",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "sit",
+   "mins": 80,
+   "prop": "basket",
+   "need": {
+    "fun": 24,
+    "hunger": 20,
+    "social": 18
+   }
+  },
+  {
+   "id": "cinema",
+   "fa": "سینما",
+   "cls": "leisure",
+   "loc": [
+    "cafe",
+    "townhall"
+   ],
+   "pose": "sit",
+   "mins": 110,
+   "prop": "popcorn",
+   "need": {
+    "fun": 30
+   },
+   "money": -10,
+   "hours": [
+    12,
+    24
+   ],
+   "drama": -10
+  },
+  {
+   "id": "bar_night",
+   "fa": "بار شبانه",
+   "cls": "leisure",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "sit",
+   "mins": 90,
+   "prop": "glass",
+   "need": {
+    "fun": 26,
+    "hygiene": -6,
+    "energy": -6
+   },
+   "money": -14,
+   "hours": [
+    18,
+    26
+   ],
+   "drama": -14
+  },
+  {
+   "id": "club_dance",
+   "fa": "رقص در کلوب",
+   "cls": "leisure",
+   "loc": [
+    "cafe"
+   ],
+   "pose": "exercise",
+   "mins": 90,
+   "fx": "spark",
+   "sfx": "music",
+   "need": {
+    "fun": 34,
+    "social": 20,
+    "energy": -14
+   },
+   "money": -12,
+   "hours": [
+    19,
+    26
+   ],
+   "drama": -12
+  },
+  {
+   "id": "concert",
+   "fa": "کنسرت",
+   "cls": "leisure",
+   "loc": [
+    "outdoor",
+    "townhall"
+   ],
+   "pose": "sit",
+   "mins": 120,
+   "fx": "spark",
+   "sfx": "music",
+   "need": {
+    "fun": 32,
+    "social": 16
+   },
+   "money": -12,
+   "hours": [
+    18,
+    24
+   ],
+   "drama": -12
+  },
+  {
+   "id": "boardgame",
+   "fa": "بازی گروهی",
+   "cls": "leisure",
+   "loc": [
+    "house",
+    "cafe"
+   ],
+   "pose": "sit",
+   "mins": 80,
+   "prop": "cards",
+   "sfx": "dice",
+   "need": {
+    "fun": 28,
+    "social": 22
+   }
+  },
+  {
+   "id": "read_park",
+   "fa": "کتاب در پارک",
+   "cls": "leisure",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "study",
+   "mins": 60,
+   "prop": "book",
+   "sfx": "page",
+   "need": {
+    "fun": 16,
+    "meaning": 10
+   }
+  },
+  {
+   "id": "chat",
+   "fa": "گپ دوستانه",
+   "cls": "social",
+   "loc": [
+    "cafe",
+    "market",
+    "outdoor",
+    "house"
+   ],
+   "pose": "talk",
+   "mins": 40,
+   "fx": "chat",
+   "sfx": "mumble",
+   "need": {
+    "social": 24,
+    "fun": 10
+   }
+  },
+  {
+   "id": "date",
+   "fa": "قرار عاشقانه",
+   "cls": "social",
+   "loc": [
+    "cafe",
+    "outdoor"
+   ],
+   "pose": "sit",
+   "mins": 90,
+   "prop": "flower",
+   "fx": "heart",
+   "sfx": "mumble",
+   "need": {
+    "social": 30,
+    "fun": 26,
+    "meaning": 10
+   },
+   "money": -10,
+   "hours": [
+    16,
+    26
+   ],
+   "drama": 4
+  },
+  {
+   "id": "gift",
+   "fa": "هدیه دادن",
+   "cls": "social",
+   "loc": [
+    "house",
+    "market"
+   ],
+   "pose": "talk",
+   "mins": 15,
+   "prop": "gift",
+   "fx": "heart",
+   "need": {
+    "social": 16
+   },
+   "money": -8,
+   "hours": [
+    9,
+    22
+   ],
+   "drama": 3
+  },
+  {
+   "id": "confess_love",
+   "fa": "اعتراف عشق",
+   "cls": "social",
+   "loc": [
+    "cafe",
+    "outdoor"
+   ],
+   "pose": "talk",
+   "mins": 30,
+   "prop": "flower",
+   "fx": "heart",
+   "sfx": "mumble",
+   "need": {
+    "social": 26,
+    "meaning": 14
+   },
+   "hours": [
+    16,
+    26
+   ],
+   "drama": 6
+  },
+  {
+   "id": "kiss",
+   "fa": "بوسه",
+   "cls": "social",
+   "loc": [
+    "house",
+    "outdoor",
+    "cafe"
+   ],
+   "pose": "talk",
+   "mins": 10,
+   "fx": "heart",
+   "sfx": "kiss",
+   "need": {
+    "social": 18,
+    "fun": 14
+   },
+   "hours": [
+    10,
+    26
+   ],
+   "drama": 5
+  },
+  {
+   "id": "marry",
+   "fa": "ازدواج",
+   "cls": "social",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "talk",
+   "mins": 120,
+   "prop": "ring",
+   "fx": "heart",
+   "need": {
+    "social": 30,
+    "meaning": 24
+   },
+   "money": -40,
+   "hours": [
+    10,
+    18
+   ],
+   "drama": 8,
+   "later": true
+  },
+  {
+   "id": "invite_home",
+   "fa": "دعوت به خانه",
+   "cls": "social",
+   "loc": [
+    "house"
+   ],
+   "pose": "sit",
+   "mins": 90,
+   "prop": "cup",
+   "fx": "heart",
+   "sfx": "mumble",
+   "need": {
+    "social": 26,
+    "fun": 16
+   },
+   "hours": [
+    17,
+    24
+   ],
+   "drama": 3
+  },
+  {
+   "id": "divorce",
+   "fa": "طلاق",
+   "cls": "social",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "talk",
+   "mins": 90,
+   "prop": "paper",
+   "need": {
+    "social": -20,
+    "fun": -20
+   },
+   "money": -20,
+   "hours": [
+    9,
+    17
+   ],
+   "drama": 8,
+   "later": true
+  },
+  {
+   "id": "argue",
+   "fa": "دعوای لفظی",
+   "cls": "social",
+   "loc": [
+    "cafe",
+    "outdoor",
+    "house"
+   ],
+   "pose": "fight",
+   "mins": 25,
+   "fx": "anger",
+   "sfx": "shout",
+   "need": {
+    "social": -8,
+    "fun": -6,
+    "energy": -6
+   },
+   "hours": [
+    7,
+    26
+   ],
+   "drama": 5
+  },
+  {
+   "id": "fight",
+   "fa": "درگیری فیزیکی",
+   "cls": "crime",
+   "loc": [
+    "outdoor",
+    "cafe",
+    "house"
+   ],
+   "pose": "fight",
+   "mins": 20,
+   "fx": "star",
+   "sfx": "punch",
+   "need": {
+    "energy": -10,
+    "health": -6,
+    "fun": 4
+   },
+   "hours": [
+    7,
+    26
+   ],
+   "drama": 7
+  },
+  {
+   "id": "steal",
+   "fa": "دزدی",
+   "cls": "crime",
+   "loc": [
+    "market",
+    "cafe",
+    "house"
+   ],
+   "pose": "walk",
+   "mins": 15,
+   "prop": "money",
+   "fx": "coins",
+   "need": {
+    "hunger": 6
+   },
+   "hours": [
+    7,
+    26
+   ],
+   "drama": 6
+  },
+  {
+   "id": "pickpocket",
+   "fa": "کیف‌قاپی",
+   "cls": "crime",
+   "loc": [
+    "market",
+    "outdoor"
+   ],
+   "pose": "walk",
+   "mins": 10,
+   "prop": "money",
+   "fx": "coins",
+   "hours": [
+    7,
+    26
+   ],
+   "drama": 6
+  },
+  {
+   "id": "scam",
+   "fa": "کلاهبرداری",
+   "cls": "crime",
+   "loc": [
+    "market",
+    "townhall"
+   ],
+   "pose": "talk",
+   "mins": 30,
+   "prop": "paper",
+   "fx": "coins",
+   "hours": [
+    9,
+    20
+   ],
+   "drama": 7,
+   "later": true
+  },
+  {
+   "id": "vandalize",
+   "fa": "خرابکاری",
+   "cls": "crime",
+   "loc": [
+    "outdoor",
+    "townhall"
+   ],
+   "pose": "fight",
+   "mins": 20,
+   "prop": "spray",
+   "fx": "spark",
+   "need": {
+    "fun": 10
+   },
+   "hours": [
+    19,
+    26
+   ],
+   "drama": 5
+  },
+  {
+   "id": "arson",
+   "fa": "آتش‌زدن",
+   "cls": "crime",
+   "loc": [
+    "workshop",
+    "market"
+   ],
+   "pose": "walk",
+   "mins": 20,
+   "prop": "match",
+   "fx": "smoke",
+   "hours": [
+    19,
+    26
+   ],
+   "drama": 9,
+   "later": true
+  },
+  {
+   "id": "murder",
+   "fa": "قتل (غیرگرافیک)",
+   "cls": "crime",
+   "loc": [
+    "house",
+    "outdoor"
+   ],
+   "pose": "fight",
+   "mins": 30,
+   "fx": "star",
+   "hours": [
+    19,
+    26
+   ],
+   "drama": 10,
+   "later": true
+  },
+  {
+   "id": "arrest",
+   "fa": "بازداشت",
+   "cls": "crime",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "walk",
+   "mins": 30,
+   "prop": "cuffs",
+   "drama": 6,
+   "later": true
+  },
+  {
+   "id": "trial",
+   "fa": "دادگاه",
+   "cls": "crime",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "talk",
+   "mins": 90,
+   "prop": "paper",
+   "hours": [
+    9,
+    16
+   ],
+   "drama": 7,
+   "later": true
+  },
+  {
+   "id": "bribe",
+   "fa": "رشوه",
+   "cls": "crime",
+   "loc": [
+    "townhall",
+    "market"
+   ],
+   "pose": "talk",
+   "mins": 20,
+   "prop": "money",
+   "fx": "coins",
+   "hours": [
+    9,
+    19
+   ],
+   "drama": 6,
+   "later": true
+  },
+  {
+   "id": "hospital_visit",
+   "fa": "مراجعه به بیمارستان",
+   "cls": "health",
+   "loc": [
+    "townhall"
+   ],
+   "pose": "sit",
+   "mins": 60,
+   "prop": "clipboard",
+   "need": {
+    "health": 30
+   },
+   "money": -6,
+   "drama": -6
+  },
+  {
+   "id": "take_medicine",
+   "fa": "دارو خوردن",
+   "cls": "health",
+   "loc": [
+    "house"
+   ],
+   "pose": "eat",
+   "mins": 10,
+   "prop": "pill",
+   "need": {
+    "health": 15
+   },
+   "money": -4,
+   "drama": -4
+  },
+  {
+   "id": "recover",
+   "fa": "استراحت درمانی",
+   "cls": "health",
+   "loc": [
+    "house"
+   ],
+   "pose": "sleep",
+   "mins": 300,
+   "fx": "zzz",
+   "need": {
+    "health": 25,
+    "energy": 20
+   }
+  },
+  {
+   "id": "funeral",
+   "fa": "تشییع",
+   "cls": "health",
+   "loc": [
+    "outdoor",
+    "townhall"
+   ],
+   "pose": "pray",
+   "mins": 90,
+   "prop": "flower",
+   "need": {
+    "social": 10,
+    "meaning": 6
+   },
+   "hours": [
+    9,
+    16
+   ],
+   "drama": 4
+  },
+  {
+   "id": "family_dinner",
+   "fa": "شام خانوادگی",
+   "cls": "family",
+   "loc": [
+    "house"
+   ],
+   "pose": "eat",
+   "mins": 70,
+   "prop": "plate",
+   "need": {
+    "hunger": 40,
+    "social": 20
+   },
+   "hours": [
+    18,
+    22
+   ],
+   "drama": 2
+  },
+  {
+   "id": "baby_care",
+   "fa": "مراقبت از بچه",
+   "cls": "family",
+   "loc": [
+    "house"
+   ],
+   "pose": "talk",
+   "mins": 120,
+   "need": {
+    "social": 14,
+    "meaning": 18,
+    "energy": -6
+   },
+   "drama": 2,
+   "later": true
+  },
+  {
+   "id": "play_with_child",
+   "fa": "بازی با بچه",
+   "cls": "family",
+   "loc": [
+    "house",
+    "outdoor"
+   ],
+   "pose": "exercise",
+   "mins": 60,
+   "prop": "ball",
+   "need": {
+    "fun": 22,
+    "social": 18,
+    "meaning": 12
+   },
+   "hours": [
+    8,
+    20
+   ],
+   "drama": 2,
+   "later": true
+  },
+  {
+   "id": "drive_car",
+   "fa": "رانندگی",
+   "cls": "travel",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "drive",
+   "mins": 20,
+   "prop": "wheel",
+   "fx": "dust",
+   "need": {
+    "fun": 8
+   },
+   "drama": 1,
+   "later": true
+  },
+  {
+   "id": "bus_ride",
+   "fa": "سوار اتوبوس",
+   "cls": "travel",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "sit",
+   "mins": 25,
+   "fx": "dust",
+   "need": {
+    "energy": 4
+   },
+   "money": -2,
+   "hours": [
+    6,
+    23
+   ],
+   "later": true
+  },
+  {
+   "id": "taxi",
+   "fa": "تاکسی",
+   "cls": "travel",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "sit",
+   "mins": 15,
+   "need": {
+    "energy": 4
+   },
+   "money": -6,
+   "later": true
+  },
+  {
+   "id": "park_car",
+   "fa": "پارک کردن",
+   "cls": "travel",
+   "loc": [
+    "outdoor"
+   ],
+   "pose": "drive",
+   "mins": 5,
+   "prop": "wheel",
+   "later": true
+  }
+ ]
+}

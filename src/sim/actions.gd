@@ -17,6 +17,10 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 		"type": str(cand["type"]), "building": int(cand.get("building", -1)), "target": int(cand.get("target", -1)),
 		"phase": "travel", "elapsed": 0, "duration": 0, "started": w.tick, "dest_x": c.pos.x, "dest_y": c.pos.y,
 	}
+	if str(cand["type"]) == "activity":
+		c.act["aid"] = str(cand.get("aid", ""))
+		c.act["reason"] = str(cand.get("reason", "routine"))
+		w.count("act_" + str(cand.get("aid", "")))
 	w.count("act_" + str(cand["type"]))
 	c.inside = false
 	var dest := _destination(c, w)
@@ -58,6 +62,15 @@ static func _destination(c: Citizen, w: World) -> Vector2i:
 		"help_friend":
 			var o: Citizen = w.citizens.get(int(c.act["target"]))
 			return o.pos if o != null else c.pos
+		"activity":
+			if int(c.act["building"]) < 0:
+				return w.random_near(c.pos, 12)
+			if b == null:
+				return c.pos
+			var adef := Activities.get_def(str(c.act.get("aid", "")))
+			if str(adef.get("pose", "")) in ["sit", "eat", "study", "talk"]:
+				return w.random_spot(b)
+			return b.door
 	if b == null:
 		return c.pos
 	if ty == "socialize" or (ty == "work" and b.type == "farm"):
@@ -117,11 +130,18 @@ static func _arrive(c: Citizen, w: World) -> void:
 			c.act["duration"] = 3
 		"steal_food":
 			c.act["duration"] = 4
+		"activity":
+			var adef := Activities.get_def(str(c.act.get("aid", "")))
+			if adef.is_empty():
+				_fail(c, w, "unknown_activity")
+				return
+			c.act["duration"] = int(adef.get("mins", 30))
+			c.next_decide = w.tick + int(c.act["duration"])
 		_:
 			_fail(c, w, "unknown_action")
 			return
 	c.inside = b != null and b.solid_rect.has_area() and b.type != "farm" \
-		and ty in ["work", "sleep", "buy_food", "eat_out", "seek_job", "deliver"]
+		and (ty in ["work", "sleep", "buy_food", "eat_out", "seek_job", "deliver"] or (ty == "activity" and int(c.act["building"]) >= 0))
 
 
 static func move_step(c: Citizen, w: World) -> void:
@@ -176,6 +196,12 @@ static func tick(c: Citizen, w: World) -> void:
 			done = _sleep_done(c, w)
 		"socialize":
 			_social_tick(c, w, b)
+		"activity":
+			var adef := Activities.get_def(str(c.act.get("aid", "")))
+			if adef.is_empty():
+				cancel(c, w)
+				return
+			Activities.apply_tick(c, adef)
 	if done:
 		_finish(c, w)
 
@@ -249,6 +275,10 @@ static func _finish(c: Citizen, w: World) -> void:
 			_do_help(c, w)
 		"steal_food":
 			_do_steal(c, w, b)
+		"activity":
+			var adef := Activities.get_def(str(c.act.get("aid", "")))
+			if not adef.is_empty():
+				Activities.complete(c, w, adef, int(c.act.get("building", -1)), str(c.act.get("reason", "routine")))
 		"sleep":
 			Decision.refresh_goal(c, w)
 	cancel(c, w)

@@ -28,6 +28,7 @@ var history: Array = []                 # one snapshot per finished day
 var hourly: Array = []                  # small samples for live charts
 var pair_flags: Dictionary = {}
 var counts: Dictionary = {}             # counters for the current day
+var pace: Dictionary = {}               # quiet_days / chaos_days for the drama heartbeat
 var totals: Dictionary = {}             # lifetime counters
 var money_injected: float = 0.0         # exports (money entering the city)
 var money_drained: float = 0.0          # overhead / outside spending (money leaving)
@@ -165,6 +166,14 @@ func log_event(type: String, actor: int, action: String, reason: String = "", de
 		entry["actor_name"] = citizens[actor].name
 	eventlog.add(entry)
 	event_logged.emit(entry)
+	# drama budget for the pacing system: quiet cities get nudged, chaotic ones get calmed
+	var dp := 0
+	if severity == "critical":
+		dp = 4
+	elif severity == "warn":
+		dp = 2
+	if type != "day_summary":
+		counts["drama_points"] = int(counts.get("drama_points", 0)) + dp
 
 
 # ---------------------------------------------------------------- tick loop
@@ -230,6 +239,7 @@ func _daily() -> void:
 		if c.alive:
 			Decision.update_switch_urge(c, self)
 			Decision.refresh_goal(c, self)
+	Demography.daily(self)
 	WorldEvents.daily(self)
 	day_started.emit(day())
 
@@ -402,7 +412,7 @@ func to_dict() -> Dictionary:
 		"buildings": bl, "citizens": cl, "decor": decor.duplicate(true),
 		"events": active_events.duplicate(true), "next_event_id": next_event_id,
 		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
-		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(),
+		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(), "pace": pace.duplicate(),
 		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
 	}
 
@@ -435,6 +445,7 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 	w.history = d.get("history", []).duplicate(true)
 	w.hourly = d.get("hourly", []).duplicate(true)
 	w.pair_flags = d.get("pair_flags", {}).duplicate(true)
+	w.pace = d.get("pace", {}).duplicate(true)
 	for k in d.get("counts", {}):
 		w.counts[k] = int(d["counts"][k])
 	for k in d.get("totals", {}):

@@ -7,13 +7,13 @@ const NAMES := ["Aria", "Dara", "Nika", "Kian", "Mina", "Arash", "Sara", "Omid",
 
 # Archetypes only seed the trait values; behaviour is driven by the numbers, not the label.
 const ARCHETYPES := [
-	{"tag": "Socialite", "sociability": 0.85, "laziness": 0.35, "generosity": 0.6, "greed": 0.35, "curiosity": 0.6, "risk": 0.5},
-	{"tag": "Hustler", "sociability": 0.5, "laziness": 0.15, "generosity": 0.25, "greed": 0.85, "curiosity": 0.45, "risk": 0.75},
-	{"tag": "Kind Soul", "sociability": 0.65, "laziness": 0.4, "generosity": 0.9, "greed": 0.15, "curiosity": 0.45, "risk": 0.35},
-	{"tag": "Homebody", "sociability": 0.2, "laziness": 0.65, "generosity": 0.45, "greed": 0.4, "curiosity": 0.2, "risk": 0.2},
-	{"tag": "Explorer", "sociability": 0.55, "laziness": 0.3, "generosity": 0.5, "greed": 0.35, "curiosity": 0.9, "risk": 0.8},
-	{"tag": "Cautious", "sociability": 0.4, "laziness": 0.4, "generosity": 0.4, "greed": 0.55, "curiosity": 0.25, "risk": 0.1},
-	{"tag": "Easygoing", "sociability": 0.5, "laziness": 0.7, "generosity": 0.55, "greed": 0.2, "curiosity": 0.5, "risk": 0.45},
+	{"tag": "Socialite", "sociability": 0.85, "laziness": 0.35, "generosity": 0.6, "greed": 0.35, "curiosity": 0.6, "risk": 0.5, "violence": 0.15, "loyalty": 0.7, "honesty": 0.75, "pride": 0.6},
+	{"tag": "Hustler", "sociability": 0.5, "laziness": 0.15, "generosity": 0.25, "greed": 0.85, "curiosity": 0.45, "risk": 0.75, "violence": 0.55, "loyalty": 0.4, "honesty": 0.3, "pride": 0.7},
+	{"tag": "Kind Soul", "sociability": 0.65, "laziness": 0.4, "generosity": 0.9, "greed": 0.15, "curiosity": 0.45, "risk": 0.35, "violence": 0.1, "loyalty": 0.85, "honesty": 0.9, "pride": 0.3},
+	{"tag": "Homebody", "sociability": 0.2, "laziness": 0.65, "generosity": 0.45, "greed": 0.4, "curiosity": 0.2, "risk": 0.2, "violence": 0.1, "loyalty": 0.8, "honesty": 0.8, "pride": 0.4},
+	{"tag": "Explorer", "sociability": 0.55, "laziness": 0.3, "generosity": 0.5, "greed": 0.35, "curiosity": 0.9, "risk": 0.8, "violence": 0.3, "loyalty": 0.6, "honesty": 0.7, "pride": 0.5},
+	{"tag": "Cautious", "sociability": 0.4, "laziness": 0.4, "generosity": 0.4, "greed": 0.55, "curiosity": 0.25, "risk": 0.1, "violence": 0.2, "loyalty": 0.75, "honesty": 0.8, "pride": 0.4},
+	{"tag": "Easygoing", "sociability": 0.5, "laziness": 0.7, "generosity": 0.55, "greed": 0.2, "curiosity": 0.5, "risk": 0.45, "violence": 0.2, "loyalty": 0.7, "honesty": 0.7, "pride": 0.35},
 ]
 const SKIN := ["#f6d5b8", "#e8b98d", "#c98f63", "#9c6a46", "#6e4630"]
 const HAIR := ["#1f1612", "#3b2a1e", "#6b4423", "#b5651d", "#d9b26f", "#8a8a8a", "#a8322d"]
@@ -44,7 +44,7 @@ static func populate(w: World) -> void:
 		var arch: Dictionary = ARCHETYPES[i % ARCHETYPES.size()]
 		c.tag = str(arch["tag"])
 		for k in Citizen.TRAITS:
-			c.traits[k] = clampf(float(arch[k]) + w.rng.randfn(0.0, 0.1), 0.02, 0.98)
+			c.traits[k] = clampf(float(arch.get(k, 0.5)) + w.rng.randfn(0.0, 0.1), 0.02, 0.98)
 		c.look = {
 			"skin": SKIN[w.rng.randi_range(0, SKIN.size() - 1)], "hair": HAIR[w.rng.randi_range(0, HAIR.size() - 1)],
 			"hair_style": w.rng.randi_range(0, 3), "shirt": SHIRT[w.rng.randi_range(0, SHIRT.size() - 1)],
@@ -55,6 +55,9 @@ static func populate(w: World) -> void:
 		c.hunger = w.rng.randf_range(60.0, 90.0)
 		c.energy = w.rng.randf_range(70.0, 95.0)
 		c.social = w.rng.randf_range(40.0, 80.0)
+		c.hygiene = w.rng.randf_range(55.0, 90.0)
+		c.fun = w.rng.randf_range(40.0, 80.0)
+		c.meaning = w.rng.randf_range(40.0, 75.0)
 		c.next_decide = w.tick + i % 10
 		w.citizens[i] = c
 		w.citizen_list.append(c)

@@ -4,7 +4,7 @@ extends RefCounted
 ## A persistent individual: identity, personality, needs, relationships, memories.
 ## Decisions live in Decision/Actions; this class owns data and need dynamics only.
 
-const TRAITS := ["sociability", "laziness", "generosity", "greed", "curiosity", "risk"]
+const TRAITS := ["sociability", "laziness", "generosity", "greed", "curiosity", "risk", "violence", "loyalty", "honesty", "pride"]
 
 var id: int = 0
 var name: String = ""
@@ -22,7 +22,13 @@ var carry: Dictionary = {}
 var hunger: float = 80.0
 var energy: float = 80.0
 var social: float = 60.0
+var hygiene: float = 70.0
+var fun: float = 60.0
+var meaning: float = 55.0
 var health: float = 100.0
+var mood_v: float = 60.0            # 0..100 mood score, drives decision weighting and the UI face
+var mood_key: String = "neutral"    # neutral | happy | sad | angry | scared | depressed | sick | in_love
+var mood_cause: String = ""
 var alive: bool = true
 var rel: Dictionary = {}              # other id (int) -> {fam, fr, tr, cf, last, n}
 var memories: Array = []
@@ -153,6 +159,10 @@ func update_needs(w: World) -> void:
 	hunger = clampf(hunger, 0.0, 100.0)
 	energy = clampf(energy, 0.0, 100.0)
 	social = clampf(social, 0.0, 100.0)
+	hygiene = clampf(hygiene - float(nd.get("hygiene_decay", 0.05)) * (0.4 if asleep else 1.0), 0.0, 100.0)
+	fun = clampf(fun - float(nd.get("fun_decay", 0.06)) * (0.2 if asleep else 1.0), 0.0, 100.0)
+	meaning = clampf(meaning - float(nd.get("meaning_decay", 0.012)), 0.0, 100.0)
+	_update_mood()
 
 	if hunger < 10.0 and not bool(stats.get("crisis", false)):
 		stats["crisis"] = true
@@ -172,7 +182,40 @@ func update_needs(w: World) -> void:
 	if illness > 0.0:
 		health -= 0.012 * illness
 	if health <= 0.0:
-		die(w)
+		if int(w.counts.get("deaths", 0)) < int(w.sm("max_deaths_per_day")):
+			die(w)
+		else:
+			health = 5.0        # pressure valve: the city can only lose so many people per day
+
+
+## Cheap mood model: weighted needs plus the freshest memories, with the weakest need as the stated cause.
+func _update_mood() -> void:
+	var score := (hunger * 1.25 + energy * 1.15 + social + hygiene * 0.8 + fun * 0.9 + meaning * 0.7 + health * 1.1) / 6.9
+	var recent := 0.0
+	var n := memories.size()
+	for i in mini(3, n):
+		var m: Dictionary = memories[n - 1 - i]
+		recent += float(m["v"]) * float(m["w"])
+	mood_v = clampf(score + recent * 2.5, 0.0, 100.0)
+	var weakest := "hunger"
+	var worst := hunger
+	for pair in [["energy", energy], ["social", social], ["hygiene", hygiene], ["fun", fun], ["meaning", meaning], ["health", health]]:
+		if float(pair[1]) < worst:
+			worst = float(pair[1])
+			weakest = str(pair[0])
+	mood_cause = weakest
+	if health < 30.0:
+		mood_key = "sick"
+	elif mood_v < 25.0:
+		mood_key = "depressed"
+	elif mood_v < 45.0:
+		mood_key = "sad"
+	elif worst < 20.0 and weakest != "health":
+		mood_key = "angry" if t("violence") > 0.55 else "scared"
+	elif mood_v > 80.0:
+		mood_key = "happy"
+	else:
+		mood_key = "neutral"
 
 
 func die(w: World) -> void:
@@ -197,6 +240,8 @@ func to_dict() -> Dictionary:
 		"id": id, "name": name, "tag": tag, "age": age, "look": look.duplicate(), "traits": traits.duplicate(),
 		"occupation": occupation, "job": job, "home": home, "money": money, "arrears": arrears,
 		"inv": inv.duplicate(), "carry": carry.duplicate(), "hunger": hunger, "energy": energy, "social": social,
+		"hygiene": hygiene, "fun": fun, "meaning": meaning,
+		"mood_v": mood_v, "mood_key": mood_key, "mood_cause": mood_cause,
 		"health": health, "alive": alive, "rel": r, "memories": memories.duplicate(true), "goal": goal.duplicate(),
 		"act": act.duplicate(), "state": state, "pos": [pos.x, pos.y], "inside": inside,
 		"next_decide": next_decide, "job_cooldown": job_cooldown, "switch_urge": switch_urge,
@@ -229,6 +274,12 @@ static func from_dict(d: Dictionary) -> Citizen:
 	c.hunger = float(d.get("hunger", 80.0))
 	c.energy = float(d.get("energy", 80.0))
 	c.social = float(d.get("social", 60.0))
+	c.hygiene = float(d.get("hygiene", 70.0))
+	c.fun = float(d.get("fun", 60.0))
+	c.meaning = float(d.get("meaning", 55.0))
+	c.mood_v = float(d.get("mood_v", 60.0))
+	c.mood_key = str(d.get("mood_key", "neutral"))
+	c.mood_cause = str(d.get("mood_cause", ""))
 	c.health = float(d.get("health", 100.0))
 	c.alive = bool(d.get("alive", true))
 	for k in d.get("rel", {}):

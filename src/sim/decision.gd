@@ -167,10 +167,16 @@ static func candidates(c: Citizen, w: World) -> Array:
 
 	# --- baseline
 	cands.append({"type": "wander", "score": 0.12 + 0.12 * c.t("curiosity") + (0.1 if gtype == "explore" else 0.0)})
+
+	# --- data-driven catalog (shower, gym, library, cafe, date, crime, hospital ...)
+	for a in Activities.top_candidates(w, c, 5):
+		cands.append(a)
 	return cands
 
 
 static func same_action(c: Citizen, cand: Dictionary) -> bool:
+	if str(cand["type"]) == "activity":
+		return str(c.act.get("type", "")) == "activity" and str(cand.get("aid", "")) == str(c.act.get("aid", ""))
 	return str(cand["type"]) == str(c.act.get("type", "")) \
 		and int(cand.get("building", -1)) == int(c.act.get("building", -1)) \
 		and int(cand.get("target", -1)) == int(c.act.get("target", -1))
