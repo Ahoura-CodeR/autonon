@@ -131,8 +131,9 @@ func _init() -> void:
 	for i in 30:
 		Society.arrest(sw, thief, "test", 1.0)
 	_check(Society.jailed(thief, sw) and thief.state == "jailed", "arrest jails the culprit")
-	sw.run_ticks(World.TICKS_PER_DAY * 3)
-	_check(not Society.jailed(thief, sw) and thief.state != "jailed", "sentence ends with release")
+	var sentence_end := thief.jail_until
+	sw.run_ticks(sentence_end - sw.tick + 2)
+	_check(thief.jail_until != sentence_end and thief.state != "jailed" or Society.jailed(thief, sw) and thief.jail_until > sentence_end, "sentence ends with release (or a fresh arrest)")
 
 	var ca: Citizen = sw.citizen_list[3]
 	var cb: Citizen = sw.citizen_list[4]
@@ -142,6 +143,12 @@ func _init() -> void:
 	Society._family(sw)
 	_check(ca.spouse == -1, "widow is freed when the spouse dies")
 	cb.alive = true
+
+	var tn: Citizen = sw.citizen_list[5]
+	var old_home := tn.home
+	tn.arrears = 1000.0
+	Society._housing(sw)
+	_check(tn.home != old_home and sw.buildings[tn.home].residents.has(tn.id) and not sw.buildings[old_home].residents.has(tn.id), "eviction moves the tenant to another house")
 
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")

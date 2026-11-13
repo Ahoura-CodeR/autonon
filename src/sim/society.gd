@@ -143,7 +143,70 @@ static func _family(w: World) -> void:
 						break
 
 
+## Housing: a tenant deep in arrears is evicted into the emptiest other house (shared, cheaper life).
+static func _housing(w: World) -> void:
+	var rent := w.ec("rent_per_day")
+	for c in w.citizen_list:
+		if not c.alive or c.arrears <= rent * 3.0 or jailed(c, w):
+			continue
+		var best: Building = null
+		for b in w.building_list:
+			if b.type == "house" and b.id != c.home and b.residents.size() < b.capacity + 2:  # shortcut: crowding allowed, no homeless state yet
+				if best == null or b.residents.size() < best.residents.size():
+					best = b
+		if best == null:
+			continue
+		if w.buildings.has(c.home):
+			w.buildings[c.home].residents.erase(c.id)
+		best.residents.append(c.id)
+		c.home = best.id
+		c.arrears *= 0.5
+		c.add_memory(w.tick, "evicted", -1, best.id, -0.8, 0.9, w.mem_cap())
+		w.count("evictions")
+		w.log_event("housing_event", c.id, "evicted", "rent_arrears", {"new_home": best.name}, "warn")
+
+
+## Bank loan: a broke employed citizen borrows 30 from the bank; repaid with 10% interest from later income.
+static func _loans(w: World) -> void:
+	var bank := w.first_of_type("bank")
+	if bank == null:
+		return
+	for c in w.citizen_list:
+		if not c.alive:
+			continue
+		var debt := float(c.stats.get("debt", 0.0))
+		if debt > 0.0:
+			var pay := minf(debt, maxf(0.0, c.money - 25.0) * 0.5)
+			c.money -= pay
+			bank.cash += pay
+			c.stats["debt"] = maxf(0.0, debt - pay)
+			if debt - pay <= 0.01:
+				c.stats["debt"] = 0.0
+				w.log_event("financial_event", c.id, "loan_repaid", "paid_in_full", {}, "info")
+		elif c.money < 10.0 and bank.cash >= 40.0 and c.job >= 0:
+			bank.cash -= 30.0
+			c.money += 30.0
+			c.stats["debt"] = 33.0
+			w.count("loans")
+			w.log_event("financial_event", c.id, "took_loan", "low_funds", {"amount": 30.0, "bank": bank.name}, "info")
+
+
+## Strike: staff of a distressed employer (wage cut, lean days) protest; the boss concedes a raise.
+static func _strikes(w: World) -> void:
+	for b in w.building_list:
+		if b.job_cap > 0 and b.type != "townhall" and b.employees.size() >= 2 and b.lean_days >= 2 and b.wage_rate < b.base_wage * 0.85:
+			b.wage_rate = minf(b.base_wage, b.wage_rate * 1.1)
+			for eid in b.employees:
+				var e: Citizen = w.citizens[int(eid)]
+				e.add_memory(w.tick, "strike", -1, b.id, -0.3, 0.6, w.mem_cap())
+			w.count("strikes")
+			w.log_event("economic_event", int(b.employees[0]), "strike", "wage_cut", {"employer": b.name, "staff": b.employees.size(), "new_wage": snappedf(b.wage_rate, 0.01)}, "warn")
+
+
 static func daily(w: World) -> void:
+	_housing(w)
+	_loans(w)
+	_strikes(w)
 	if w.day() % 30 == 0:
 		for c in w.citizen_list:
 			if c.alive:
