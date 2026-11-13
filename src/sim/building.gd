@@ -57,6 +57,10 @@ static func from_config(index: int, d: Dictionary) -> Building:
 	if d.has("shift"):
 		b.shift_start = int(d["shift"][0])
 		b.shift_end = int(d["shift"][1])
+		# Config mixes hours ([9,16]) and minutes ([540,1080]); readers only understand minutes.
+		if b.shift_end <= 24:
+			b.shift_start *= 60
+			b.shift_end *= 60
 	b.base_wage = float(d.get("wage", 0.0))
 	b.wage_rate = b.base_wage
 	b.target_stock = float(d.get("target_stock", 0.0))

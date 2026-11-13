@@ -121,6 +121,26 @@ func _init() -> void:
 	b.run_ticks(2000)
 	_check(JSON.stringify(a.to_dict(), "", true) == JSON.stringify(b.to_dict(), "", true), "same seed gives identical state after 2000 ticks")
 
+	# shifts: config mixes hours and minutes, both must end up in minutes
+	var bad_shift := ""
+	for bs in a.building_list:
+		if bs.job_cap > 0 and (bs.shift_start < 0 or bs.shift_end > 1440 or bs.shift_end <= bs.shift_start):
+			bad_shift += "%s(%d-%d) " % [bs.name, bs.shift_start, bs.shift_end]
+	_check(bad_shift == "", "every shift is in minutes and valid %s" % bad_shift)
+	var open_buildings := 0
+	var working := 0
+	for c in a.citizen_list:
+		if c.job < 0:
+			continue
+		var jb: Building = a.buildings[c.job]
+		var mid := jb.shift_start + (jb.shift_end - jb.shift_start) / 2
+		if jb.in_shift(mid, 0):
+			open_buildings += 1
+		if int(c.stats.get("earned_yesterday", 0.0) * 10.0) > 0:
+			working += 1
+	_check(open_buildings >= 5, "shifts are open at their midpoint (%d of them)" % open_buildings)
+	_check(working >= 3, "employed citizens actually earn a wage (%d earned yesterday)" % working)
+
 	# society: election + arrest
 	var sw := World.new_game(77, cfg)
 	sw.run_ticks(World.TICKS_PER_DAY * 9)
