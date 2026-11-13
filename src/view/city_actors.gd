@@ -20,6 +20,10 @@ class Rig extends Node3D:
 	var prop: Node3D
 	var prop_kind := ""
 	var has_model := false
+	var mouth: MeshInstance3D
+	var brow_l: MeshInstance3D
+	var brow_r: MeshInstance3D
+	var face_key := ""
 
 var view: CityView
 var world: World
@@ -43,8 +47,21 @@ func setup(v: CityView,w: World) -> void:
 
 func _material(hex: String) -> StandardMaterial3D:
 	if not _materials.has(hex):
-		var m:=StandardMaterial3D.new(); m.albedo_color=Color(hex); m.roughness=0.82; _materials[hex]=m
+		var m:=StandardMaterial3D.new(); m.albedo_color=Color(hex); m.roughness=0.82; m.next_pass=_outline(); _materials[hex]=m
 	return _materials[hex]
+
+var _outline_mat: StandardMaterial3D
+
+## Inverted-hull outline: a dark front-culled shell grown a little, shared by every body material.
+func _outline() -> StandardMaterial3D:
+	if _outline_mat == null:
+		_outline_mat = StandardMaterial3D.new()
+		_outline_mat.albedo_color = Color(0.07, 0.06, 0.08)
+		_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+		_outline_mat.grow = true
+		_outline_mat.grow_amount = 0.012
+	return _outline_mat
 
 func _mesh(parent: Node3D, mesh: PrimitiveMesh, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var n:=MeshInstance3D.new(); n.mesh=mesh; n.material_override=mat; n.position=pos; parent.add_child(n); return n
@@ -93,6 +110,9 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 	var look:=c.look
 	var shirt:=str(look.get("shirt","#568b83")); var pants:=str(look.get("pants","#394b59"))
 	var skin:=str(look.get("skin","#d8aa88")); var hair:=str(look.get("hair","#49372f"))
+	# gender and age are derived from the id so the simulation (and its seeded RNG) is untouched
+	var female: bool = Style.hash2(c.id, 5) < 0.5
+	if c.age >= 55: hair = "#c9c9c9"
 	var shirt_mat:=_material(shirt); var pants_mat:=_material(pants)
 	var skin_mat:=_material(skin); var hair_mat:=_material(hair); var eye:=_material("#24282b")
 	# legs: pivot at the hip, mesh hangs below it
@@ -128,8 +148,19 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 	rig.head = head
 	_sphere(head, Vector3(0, 0.13, 0), 0.150, 0.32, skin_mat)
 	_sphere(head, Vector3(0, 0.22, -0.01), 0.155, 0.14, hair_mat)
-	_sphere(head, Vector3(-0.055, 0.14, 0.128), 0.020, 0.03, eye)
-	_sphere(head, Vector3(0.055, 0.14, 0.128), 0.020, 0.03, eye)
+	if female:    # long hair down the back, slimmer shoulders
+		_capsule(head, Vector3(0, 0.02, -0.09), 0.10, 0.30, hair_mat)
+		rig.torso.scale = Vector3(0.88, 1.0, 0.9)
+	elif c.age < 55:
+		rig.torso.scale = Vector3(1.08, 1.0, 1.0)
+	var white := _material("#f4f4f0")
+	for sx in [-1.0, 1.0]:
+		_sphere(head, Vector3(0.055 * float(sx), 0.14, 0.12), 0.030, 0.05, white)
+		_sphere(head, Vector3(0.055 * float(sx), 0.14, 0.145), 0.018, 0.028, eye)
+	rig.brow_l = _box(head, Vector3(-0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
+	rig.brow_r = _box(head, Vector3(0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
+	rig.mouth = _sphere(head, Vector3(0, 0.07, 0.14), 0.02, 0.03, _material("#7a3b3b"))
+	head.scale = Vector3.ONE * 1.22     # big head reads cuter at city zoom
 	var s := 0.92 + 0.20 * Style.hash2(c.id, 11)     # height variety per citizen
 	rig.scale = Vector3(s, s, s)
 	return rig
@@ -268,7 +299,32 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.arm_r, -sin(_time * 1.6 + float(c.id)) * 0.07 - 0.05, dt)
 			_ease_x(rig.torso, 0.0, dt)
 			rig.position.y = sin(_time * 2.2 + float(c.id)) * 0.006
+			rig.head.rotation.z = sin(_time * 0.9 + float(c.id)) * 0.05     # idle head tilt
 	rig.rotation.x = lerpf(rig.rotation.x, 0.0, minf(1.0, dt * 6.0))
+
+## Mouth and brows follow Citizen.mood_key; only touched when the mood changes.
+func _face(rig: Rig, c: Citizen) -> void:
+	if rig.mouth == null or rig.face_key == c.mood_key:
+		return
+	rig.face_key = c.mood_key
+	var m := Vector3(1.0, 1.0, 0.6)      # mouth scale
+	var tilt := 0.0                      # brow roll, + = angry
+	var y := 0.07
+	match c.mood_key:
+		"happy", "in_love":
+			m = Vector3(2.0, 0.8, 0.6); y = 0.075
+		"sad", "depressed":
+			m = Vector3(1.0, 0.5, 0.6); y = 0.06; tilt = -0.35
+		"angry":
+			m = Vector3(1.6, 0.4, 0.6); tilt = 0.45
+		"scared":
+			m = Vector3(1.0, 1.8, 0.6); tilt = -0.2
+		"sick":
+			m = Vector3(1.3, 0.5, 0.6); y = 0.06; tilt = -0.2
+	rig.mouth.scale = m
+	rig.mouth.position.y = y
+	rig.brow_l.rotation.z = -tilt
+	rig.brow_r.rotation.z = tilt
 
 func update_citizens(a: float) -> void:
 	var dt := get_process_delta_time()
@@ -312,6 +368,7 @@ func update_citizens(a: float) -> void:
 		var rig: Rig = _rigs.get(c.id)
 		if rig != null:
 			_pose(rig, c, _pose_of(c), dt)
+			_face(rig, c)
 			var wk := _prop_kind_of(c)
 			if rig.prop_kind != wk and rig.hand != null:
 				if rig.prop != null:
