@@ -232,6 +232,7 @@ func _daily() -> void:
 		"starving": snap["starving"], "friendships": snap["friendships"],
 	})
 	counts = {}
+	Economy.service_grants(self)
 	Economy.daily_business(self)
 	Economy.daily_citizens(self)
 	Social.daily(self)

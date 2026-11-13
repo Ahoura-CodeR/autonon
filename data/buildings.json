@@ -1,0 +1,196 @@
+{
+ "version": 1,
+ "types": {
+  "house": {
+   "h": 2.6,
+   "roof": "gable",
+   "wall": "#efe4cf",
+   "roofc": [
+    "#c96f57",
+    "#6d8fa6",
+    "#5f8f76",
+    "#8f7fa8",
+    "#c19a58"
+   ],
+   "trim": "#8a6a52",
+   "feature": "chimney",
+   "interior": "home"
+  },
+  "market": {
+   "h": 2.9,
+   "roof": "flat",
+   "wall": "#e5cda6",
+   "roofc": [
+    "#8f9a6a"
+   ],
+   "trim": "#7a5f45",
+   "feature": "awning",
+   "interior": "market",
+   "wings": 2
+  },
+  "cafe": {
+   "h": 3.0,
+   "roof": "flat",
+   "wall": "#e8d3b4",
+   "roofc": [
+    "#a86b4f"
+   ],
+   "trim": "#6f5137",
+   "feature": "awning",
+   "interior": "cafe"
+  },
+  "workshop": {
+   "h": 3.3,
+   "roof": "flat",
+   "wall": "#c2c6c3",
+   "roofc": [
+    "#6f7a80"
+   ],
+   "trim": "#4f5a60",
+   "feature": "chimney",
+   "interior": "workshop",
+   "wings": 2
+  },
+  "townhall": {
+   "h": 4.4,
+   "roof": "hip",
+   "wall": "#e6ddc6",
+   "roofc": [
+    "#9c6b58"
+   ],
+   "trim": "#6b5340",
+   "feature": "tower",
+   "interior": "hall",
+   "wings": 1
+  },
+  "school": {
+   "h": 3.6,
+   "roof": "gable",
+   "wall": "#efe2c4",
+   "roofc": [
+    "#a9714f"
+   ],
+   "trim": "#6f563d",
+   "feature": "clock",
+   "interior": "classroom",
+   "wings": 2
+  },
+  "library": {
+   "h": 3.8,
+   "roof": "gable",
+   "wall": "#e3d7bd",
+   "roofc": [
+    "#7d6a8f"
+   ],
+   "trim": "#5d4f42",
+   "feature": "columns",
+   "interior": "library",
+   "wings": 1
+  },
+  "gym": {
+   "h": 3.4,
+   "roof": "flat",
+   "wall": "#c8d2d6",
+   "roofc": [
+    "#5f7a86"
+   ],
+   "trim": "#46565e",
+   "feature": "sign",
+   "interior": "gym",
+   "wings": 1
+  },
+  "hospital": {
+   "h": 4.2,
+   "roof": "flat",
+   "wall": "#eef1ec",
+   "roofc": [
+    "#b9c4bd"
+   ],
+   "trim": "#6f7c76",
+   "feature": "cross",
+   "interior": "hospital",
+   "wings": 2
+  },
+  "bank": {
+   "h": 4.0,
+   "roof": "hip",
+   "wall": "#e7dcc2",
+   "roofc": [
+    "#8b7a5c"
+   ],
+   "trim": "#5e5140",
+   "feature": "columns",
+   "interior": "bank",
+   "wings": 1
+  },
+  "court": {
+   "h": 4.3,
+   "roof": "gable",
+   "wall": "#eae0c8",
+   "roofc": [
+    "#7d6b57"
+   ],
+   "trim": "#584a3a",
+   "feature": "columns",
+   "interior": "court",
+   "wings": 2
+  },
+  "prison": {
+   "h": 3.2,
+   "roof": "flat",
+   "wall": "#b8b2a5",
+   "roofc": [
+    "#6d6a62"
+   ],
+   "trim": "#4a4741",
+   "feature": "bars",
+   "interior": "prison",
+   "wings": 1
+  },
+  "cinema": {
+   "h": 3.5,
+   "roof": "flat",
+   "wall": "#d9c3ae",
+   "roofc": [
+    "#7a5a58"
+   ],
+   "trim": "#5a423c",
+   "feature": "marquee",
+   "interior": "cinema",
+   "wings": 2
+  },
+  "farm": {
+   "h": 1.8,
+   "roof": "gable",
+   "wall": "#c9a97a",
+   "roofc": [
+    "#a9714f"
+   ],
+   "trim": "#6b533a",
+   "feature": "silo",
+   "interior": "barn"
+  },
+  "park": {
+   "h": 0.0,
+   "roof": "none",
+   "wall": "#7b9a6d",
+   "roofc": [
+    "#7b9a6d"
+   ],
+   "trim": "#5f7a56",
+   "feature": "fountain",
+   "interior": "none"
+  },
+  "plaza": {
+   "h": 0.0,
+   "roof": "none",
+   "wall": "#c9c1ae",
+   "roofc": [
+    "#c9c1ae"
+   ],
+   "trim": "#a9a18f",
+   "feature": "fountain",
+   "interior": "none"
+  }
+ }
+}

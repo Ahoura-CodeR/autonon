@@ -196,6 +196,25 @@ static func exports(w: World) -> void:
 			w.count("exports", int(surplus))
 
 
+const PUBLIC_SERVICE := ["school", "library", "hospital", "court", "prison", "gym", "cinema", "bank"]
+
+
+## The town hall funds the civic services, otherwise teaching and nursing go broke and quit.
+static func service_grants(w: World) -> void:
+	var hall := w.first_of_type("townhall")
+	if hall == null:
+		return
+	for b in w.building_list:
+		if not (b.type in PUBLIC_SERVICE) or b.job_cap <= 0:
+			continue
+		var grant := float(b.job_cap) * 6.0
+		if hall.cash < grant:
+			break
+		hall.cash -= grant
+		b.cash += grant
+		w.count("service_grants")
+
+
 static func public_works(w: World) -> void:
 	var hall := w.first_of_type("townhall")
 	var shop := w.first_of_type("workshop")

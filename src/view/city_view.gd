@@ -14,6 +14,8 @@ var _glass: StandardMaterial3D
 var _lamp_head: StandardMaterial3D
 var _fx_nodes: Dictionary = {}
 var _fx_want: Dictionary = {}
+var _styles: Dictionary = {}
+var _cut: Array = []
 var _fx_timer := 0.0
 var _fx_clock := 0.0
 
@@ -35,6 +37,7 @@ func setup(w: World) -> void:
 		actors.queue_free()
 		actors = null
 	_build_ground()
+	_build_road_marks()
 	_build_buildings()
 	_build_decor()
 	lighting.glass = _glass
@@ -93,56 +96,317 @@ func _build_ground() -> void:
 			elif Style.hash2(x/3,y/3) < 0.38:
 				_ground_plane(Vector3(x+0.5,-0.105,y+0.5),Vector2(0.98,0.98),grass_alt)
 
+func _build_road_marks() -> void:
+	var paint := _mat("#e8e2cf", 0.95)
+	for r in world.cfg["roads"]:
+		var x := int(r[0]); var y := int(r[1]); var rw := int(r[2]); var rh := int(r[3])
+		if rw >= rh:
+			var cy := float(y) + float(rh) * 0.5
+			var i := 0
+			while i + 2 < rw:
+				_ground_plane(Vector3(float(x + i) + 1.0, -0.03, cy), Vector2(1.0, 0.12), paint)
+				i += 4
+		else:
+			var cx := float(x) + float(rw) * 0.5
+			var j := 0
+			while j + 2 < rh:
+				_ground_plane(Vector3(cx, -0.03, float(y + j) + 1.0), Vector2(0.12, 1.0), paint)
+				j += 4
+
+
 func _build_buildings() -> void:
-	var roof_colors := [Color("#b96d58"), Color("#5d8192"), Color("#527e69"), Color("#81708d"), Color("#b18a4e")]
-	_glass = _emissive("#8fc3c5", Color("#ffcf8a"), 0.0)
+	_load_styles()
+	_glass = _emissive("#9fd0cf", Color("#ffcf8a"), 0.0)
 	for b in world.building_list:
-		var root := Node3D.new(); root.name = "Building_%d_%s" % [b.id,b.type]; _geo.add_child(root)
+		var root := Node3D.new()
+		root.name = "Building_%d_%s" % [b.id, b.type]
+		_geo.add_child(root)
 		_building_nodes[b.id] = root
-		var r: Rect2i = b.solid_rect if b.solid_rect.has_area() else b.zone
-		if not r.has_area(): continue
-		var center := Vector3(r.position.x + r.size.x*0.5, 0.0, r.position.y + r.size.y*0.5)
-		var w := float(r.size.x)*0.88; var d := float(r.size.y)*0.88
-		var height := _building_height(b)
-		var wall := _mat("#e7ddc8")
-		if b.type == "workshop": wall = _mat("#b7b9b0")
-		elif b.type == "market": wall = _mat("#e0c69d")
-		elif b.type == "townhall": wall = _mat("#d8d0bd")
-		elif b.type == "farm": wall = _mat("#c4a77a")
-		_box(root,center+Vector3(0,height*0.5,0),Vector3(w,height,d),wall,"Facade")
-		var roof := _mat(roof_colors[b.id % roof_colors.size()].to_html(false),0.78)
-		var roof_h := 0.35 if b.type != "townhall" else 0.65
-		if b.type == "house":
-			# gable roof from two tilted slabs, plus chimney for silhouette
-			var rise := 0.55
-			roof_h = rise
+		var st := _style_for(b.type)
+		if str(st.get("roof", "none")) == "none":
+			_build_open_space(root, b, st)
+			continue
+		_build_block(root, b, st)
+
+
+## Appearance per building type comes from data/buildings.json so new types need no code.
+func _load_styles() -> void:
+	if not _styles.is_empty():
+		return
+	var f := FileAccess.open("res://data/buildings.json", FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		_styles = (parsed as Dictionary).get("types", {})
+
+
+func _style_for(btype: String) -> Dictionary:
+	if _styles.is_empty():
+		_load_styles()
+	if _styles.has(btype):
+		return _styles[btype]
+	if _styles.has("house"):
+		return _styles["house"]
+	return {}
+
+
+func _solid_mat(hex: String) -> StandardMaterial3D:
+	var m := _mat(hex, 0.95)
+	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	m.metallic_specular = 0.15
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+func _cyl(parent: Node3D, pos: Vector3, top_r: float, bot_r: float, height: float, mat: Material) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	var m := CylinderMesh.new()
+	m.top_radius = top_r; m.bottom_radius = bot_r; m.height = height; m.radial_segments = 12
+	n.mesh = m; n.material_override = mat; n.position = pos
+	parent.add_child(n)
+	return n
+
+
+func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
+	var r: Rect2i = b.solid_rect if b.solid_rect.has_area() else b.zone
+	if not r.has_area():
+		return
+	var center := Vector3(r.position.x + r.size.x * 0.5, 0.0, r.position.y + r.size.y * 0.5)
+	var w := float(r.size.x) * 0.86
+	var d := float(r.size.y) * 0.86
+	var h := float(st.get("h", 2.6)) + Style.hash2(b.id, 3) * 0.2
+	var trim := _solid_mat(str(st.get("trim", "#6b5340")))
+	var wall := _solid_mat(str(st.get("wall", "#efe4cf")))
+	var roof_colors: Array = st.get("roofc", ["#a9714f"])
+	var roof_mat := _solid_mat(str(roof_colors[b.id % roof_colors.size()]))
+	_box(root, center + Vector3(0, 0.07, 0), Vector3(w + 0.16, 0.14, d + 0.16), trim, "Plinth")
+	_box(root, center + Vector3(0, h * 0.5 + 0.14, 0), Vector3(w, h, d), wall, "Facade")
+	var roof_kind := str(st.get("roof", "flat"))
+	if int(st.get("wings", 1)) >= 2:
+		# L-shaped massing so civic buildings do not read as the same box as a house
+		var w2 := w * 0.62
+		var h2 := h * 0.66
+		_box(root, Vector3(center.x - w * 0.5 - w2 * 0.42, h2 * 0.5 + 0.14, center.z + d * 0.18), Vector3(w2, h2, d * 0.62), wall, "Wing")
+		_box(root, Vector3(center.x - w * 0.5 - w2 * 0.42, h2 + 0.22, center.z + d * 0.18), Vector3(w2 + 0.2, 0.16, d * 0.62 + 0.2), roof_mat, "WingRoof")
+	_build_roof(root, center, w, d, h + 0.14, roof_kind, roof_mat, trim)
+	if roof_kind != "gable":
+		_roof_details(root, center, w, d, h + 0.14, trim)
+	_build_openings(root, b, center, w, d, h + 0.14, trim)
+	_build_feature(root, b, center, w, d, h + 0.14, st, trim)
+	_furnish(root, center, w, d, str(st.get("interior", "home")), wall, trim)
+	_cut.append({"center": center + Vector3(0.0, h * 0.5, 0.0), "mats": [wall, roof_mat], "last": -1.0})
+
+
+func _build_roof(root: Node3D, center: Vector3, w: float, d: float, top: float, kind: String, roof_mat: Material, trim: Material) -> void:
+	match kind:
+		"gable":
+			var rise := clampf(w * 0.32, 0.45, 0.85)
 			var half := w * 0.5
-			var slope := sqrt(half * half + rise * rise) * 1.05
+			var slope := sqrt(half * half + rise * rise) * 1.04
 			var ang := atan2(rise, half)
 			for side in [-1.0, 1.0]:
-				var slab := _box(root, Vector3(center.x + side * half * 0.5, height + rise * 0.5, center.z), Vector3(slope, 0.1, d + 0.24), roof, "Roof")
+				var slab := _box(root, Vector3(center.x + side * half * 0.5, top + rise * 0.5, center.z), Vector3(slope, 0.11, d + 0.3), roof_mat, "Roof")
 				slab.rotation.z = -ang * side
-			_box(root, Vector3(center.x + w * 0.22, height + rise + 0.18, center.z - d * 0.18), Vector3(0.22, 0.55, 0.22), _mat("#8f7f70"), "Chimney")
-		else:
-			_box(root,center+Vector3(0,height+roof_h*0.5,0),Vector3(w+0.18,roof_h,d+0.18),roof,"Roof")
-		# bright entrance and windows provide scale and readable facades
-		var front_z := center.z + d*0.5 + 0.012
-		_box(root,Vector3(center.x,height*0.38,front_z),Vector3(0.34,height*0.72,0.05),_mat("#654d3d"),"Door")
-		for side in [-1.0,1.0]:
-			_box(root,Vector3(center.x+side*w*0.27,height*0.62,front_z+0.012),Vector3(0.26,0.34,0.045),_glass,"Window")
-			# side windows so the facade reads from any camera angle
-			_box(root,Vector3(center.x+w*0.5+0.012,height*0.62,center.z+side*d*0.27),Vector3(0.045,0.34,0.26),_glass,"WindowSide")
-		# small roof ridge for the flat civic roof
-		if b.type == "townhall":
-			_box(root,center+Vector3(0,height+roof_h+0.13,0),Vector3(0.14,0.25,d+0.28),_mat("#493f3a"),"Ridge")
-		if b.type == "market" or b.type == "cafe":
-			# awning + posts give shops a readable, screenshot-friendly front
-			var aw := _box(root, Vector3(center.x, height*0.74, front_z + 0.30), Vector3(w*0.72, 0.06, 0.62), _mat("#d9a05b"), "Awning")
-			aw.rotation.x = -0.26
+		"hip":
+			var pyr := _cyl(root, Vector3(center.x, top + 0.45, center.z), 0.02, maxf(w, d) * 0.72, 0.9, roof_mat)
+			pyr.rotation.y = PI * 0.25
+			_box(root, Vector3(center.x, top + 0.08, center.z), Vector3(w + 0.2, 0.16, d + 0.2), trim, "Eave")
+		_:
+			_box(root, Vector3(center.x, top + 0.09, center.z), Vector3(w + 0.24, 0.18, d + 0.24), roof_mat, "Roof")
+			# low parapet so flat roofs still read as buildings from above
+			for side in [-1.0, 1.0]:
+				_box(root, Vector3(center.x + side * (w + 0.24) * 0.5, top + 0.22, center.z), Vector3(0.08, 0.26, d + 0.24), trim, "Parapet")
+				_box(root, Vector3(center.x, top + 0.22, center.z + side * (d + 0.24) * 0.5), Vector3(w + 0.24, 0.26, 0.08), trim, "Parapet")
+
+
+## Rooftop clutter (AC units, vents, skylight) so flat roofs are not bare plates from above.
+func _roof_details(root: Node3D, center: Vector3, w: float, d: float, top: float, trim: Material) -> void:
+	var metal := _mat("#9aa2a0", 0.7, 0.25)
+	for side in [-1.0, 1.0]:
+		_box(root, Vector3(center.x + side * w * 0.22, top + 0.42, center.z - d * 0.16), Vector3(0.6, 0.5, 0.5), metal, "AC")
+		_cyl(root, Vector3(center.x + side * w * 0.22, top + 0.68, center.z - d * 0.16), 0.24, 0.24, 0.06, trim)
+	_box(root, Vector3(center.x, top + 0.36, center.z + d * 0.24), Vector3(w * 0.34, 0.28, d * 0.24), _glass, "Skylight")
+	_cyl(root, Vector3(center.x - w * 0.34, top + 0.5, center.z + d * 0.2), 0.08, 0.08, 0.7, metal)
+
+
+func _build_openings(root: Node3D, b: Building, center: Vector3, w: float, d: float, h: float, trim: Material) -> void:
+	var front_z := center.z + d * 0.5 + 0.01
+	var rows := 1 if h < 3.2 else 2
+	var shutter := _mat("#8f7f6a", 0.95)
+	for row in rows:
+		var wy := h * (0.32 if rows == 1 else 0.28 + 0.30 * float(row))
+		for sx in [-1.0, 1.0]:
+			var wx: float = center.x + float(sx) * w * 0.27
+			_box(root, Vector3(wx, wy, front_z), Vector3(0.46, 0.52, 0.04), trim, "WindowFrame")
+			_box(root, Vector3(wx, wy, front_z + 0.03), Vector3(0.36, 0.42, 0.05), _glass, "Window")
+			for sh in [-1.0, 1.0]:
+				_box(root, Vector3(wx + float(sh) * 0.29, wy, front_z + 0.02), Vector3(0.1, 0.46, 0.05), shutter, "Shutter")
+			_box(root, Vector3(wx, wy - 0.3, front_z + 0.06), Vector3(0.5, 0.06, 0.14), trim, "Sill")
+			var wz: float = center.z + float(sx) * d * 0.27
+			_box(root, Vector3(center.x + w * 0.5 + 0.01, wy, wz), Vector3(0.04, 0.52, 0.46), trim, "WindowFrameSide")
+			_box(root, Vector3(center.x + w * 0.5 + 0.03, wy, wz), Vector3(0.05, 0.42, 0.36), _glass, "WindowSide")
+	# porch: two posts and a little canopy read at any zoom
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(center.x + sx * 0.62, h * 0.26, front_z + 0.42), Vector3(0.09, h * 0.5, 0.09), trim, "PorchPost")
+	_box(root, Vector3(center.x, h * 0.52, front_z + 0.45), Vector3(1.5, 0.1, 0.8), trim, "PorchRoof")
+	_box(root, Vector3(center.x, h * 0.34, front_z + 0.01), Vector3(0.5, h * 0.62, 0.06), trim, "Door")
+	_box(root, Vector3(center.x + 0.13, h * 0.36, front_z + 0.05), Vector3(0.06, 0.06, 0.03), _mat("#d8c27a", 0.6), "Handle")
+	_box(root, Vector3(center.x, 0.16, front_z + 0.14), Vector3(0.75, 0.12, 0.3), trim, "Step")
+	var hedge := _mat("#5f8a5c", 0.98)
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(center.x + sx * w * 0.4, 0.22, front_z + 0.2), Vector3(0.7, 0.34, 0.3), hedge, "Hedge")
+
+
+func _build_feature(root: Node3D, b: Building, center: Vector3, w: float, d: float, h: float, st: Dictionary, trim: Material) -> void:
+	var front_z := center.z + d * 0.5 + 0.02
+	match str(st.get("feature", "")):
+		"awning":
+			var aw := _box(root, Vector3(center.x, h * 0.72, front_z + 0.34), Vector3(w * 0.78, 0.08, 0.68), _mat("#d9a05b", 0.85), "Awning")
+			aw.rotation.x = -0.24
 			for sx in [-1.0, 1.0]:
-				_box(root, Vector3(center.x + sx*w*0.33, height*0.36, front_z + 0.56), Vector3(0.05, height*0.72, 0.05), _mat("#6b5a48"), "Post")
-		if b.type == "cafe":
-			_box(root, Vector3(center.x, height*0.96, front_z + 0.02), Vector3(w*0.5, 0.2, 0.05), _mat("#3f5a55"), "Sign")
+				_box(root, Vector3(center.x + sx * w * 0.36, h * 0.36, front_z + 0.6), Vector3(0.06, h * 0.72, 0.06), trim, "Post")
+			_box(root, Vector3(center.x, h * 0.95, front_z), Vector3(w * 0.5, 0.24, 0.06), _mat("#3f5a55", 0.8), "Sign")
+		"chimney":
+			_box(root, Vector3(center.x + w * 0.24, h + 0.8, center.z - d * 0.18), Vector3(0.24, 0.9, 0.24), trim, "Chimney")
+		"tower":
+			_box(root, Vector3(center.x, h + 0.85, center.z), Vector3(0.9, 1.6, 0.9), trim, "Tower")
+			_cyl(root, Vector3(center.x, h + 1.85, center.z), 0.02, 0.62, 0.5, _mat("#8f6a52", 0.8))
+			_box(root, Vector3(center.x + 0.35, h + 2.25, center.z), Vector3(0.6, 0.34, 0.03), _mat("#d9736a", 0.8), "Flag")
+		"clock":
+			_cyl(root, Vector3(center.x, h * 0.82, front_z + 0.04), 0.26, 0.26, 0.06, _mat("#f4efe0", 0.7)).rotation.x = PI * 0.5
+			_box(root, Vector3(center.x, h * 0.82, front_z + 0.08), Vector3(0.03, 0.18, 0.02), trim, "ClockHand")
+		"columns":
+			for sx in [-1.0, -0.35, 0.35, 1.0]:
+				_cyl(root, Vector3(center.x + sx * w * 0.38, h * 0.45, front_z + 0.22), 0.09, 0.11, h * 0.9, _mat("#efe7d4", 0.9))
+			_box(root, Vector3(center.x, h * 0.92, front_z + 0.22), Vector3(w * 0.95, 0.18, 0.4), trim, "Portico")
+		"cross":
+			_box(root, Vector3(center.x, h * 0.78, front_z), Vector3(0.55, 0.16, 0.05), _mat("#c85a5a", 0.7), "CrossH")
+			_box(root, Vector3(center.x, h * 0.78, front_z), Vector3(0.16, 0.55, 0.05), _mat("#c85a5a", 0.7), "CrossV")
+		"bars":
+			for sx in [-1.0, 1.0]:
+				for k in 4:
+					_box(root, Vector3(center.x + sx * w * 0.27 + (float(k) - 1.5) * 0.07, h * 0.3, front_z + 0.05), Vector3(0.02, 0.4, 0.03), trim, "Bar")
+		"marquee":
+			_box(root, Vector3(center.x, h * 0.86, front_z + 0.12), Vector3(w * 0.72, 0.6, 0.12), _mat("#c9556b", 0.7), "Marquee")
+			for k in 5:
+				_cyl(root, Vector3(center.x - w * 0.28 + float(k) * w * 0.14, h * 0.86, front_z + 0.2), 0.05, 0.05, 0.05, _emissive("#ffe9a8", Color("#ffd166"), 2.0))
+		"silo":
+			_cyl(root, Vector3(center.x + w * 0.62, 1.1, center.z - d * 0.2), 0.4, 0.5, 2.2, _mat("#cfc3a6", 0.9))
+			_cyl(root, Vector3(center.x + w * 0.62, 2.3, center.z - d * 0.2), 0.02, 0.55, 0.5, _mat("#8f6a52", 0.85))
+		"fountain":
+			_cyl(root, Vector3(center.x, 0.22, center.z), 1.1, 1.2, 0.44, _mat("#cfc8b4", 0.9))
+			_cyl(root, Vector3(center.x, 0.46, center.z), 1.0, 1.0, 0.06, _mat("#78b8c4", 0.25, 0.1))
+			_cyl(root, Vector3(center.x, 0.85, center.z), 0.14, 0.2, 0.8, _mat("#cfc8b4", 0.9))
+
+
+## Interiors only show once the cutaway fades the roof; they are always in the scene but occluded.
+func _furnish(root: Node3D, center: Vector3, w: float, d: float, kind: String, wall: Material, trim: Material) -> void:
+	var wood := _mat("#9c7248", 0.92)
+	var dark := _mat("#5d4a3a", 0.92)
+	var cloth := _mat("#7fa8b8", 0.95)
+	var floor_mat := _mat("#d8cdb6", 0.98)
+	_box(root, Vector3(center.x, 0.16, center.z), Vector3(w * 0.94, 0.04, d * 0.94), floor_mat, "Floor")
+	match kind:
+		"home":
+			_box(root, Vector3(center.x - w * 0.24, 0.42, center.z - d * 0.22), Vector3(w * 0.44, 0.36, d * 0.42), cloth, "Bed")
+			_box(root, Vector3(center.x + w * 0.22, 0.36, center.z + d * 0.2), Vector3(w * 0.34, 0.24, w * 0.34), wood, "Table")
+			for sx in [-1.0, 1.0]:
+				_box(root, Vector3(center.x + w * 0.22 + sx * w * 0.22, 0.26, center.z + d * 0.2), Vector3(0.16, 0.28, 0.16), dark, "Chair")
+			_box(root, Vector3(center.x - w * 0.3, 1.2, center.z + d * 0.42), Vector3(w * 0.3, 0.5, 0.08), dark, "Shelf")
+		"cafe":
+			_box(root, Vector3(center.x, 0.4, center.z - d * 0.28), Vector3(w * 0.8, 0.4, 0.4), wood, "Counter")
+			_cyl(root, Vector3(center.x + w * 0.2, 0.68, center.z - d * 0.28), 0.1, 0.12, 0.2, _emissive("#d8d2c4", Color("#8a7a68"), 0.4))
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					_cyl(root, Vector3(center.x + sx * w * 0.2, 0.3, center.z + sz * d * 0.1), 0.22, 0.22, 0.06, wood)
+					_box(root, Vector3(center.x + sx * w * 0.2 + 0.26, 0.24, center.z + sz * d * 0.1), Vector3(0.14, 0.24, 0.14), dark, "Stool")
+		"market":
+			_box(root, Vector3(center.x, 0.35, center.z - d * 0.25), Vector3(w * 0.85, 0.34, 0.5), wood, "Stall")
+			for k in 3:
+				_box(root, Vector3(center.x - w * 0.25 + float(k) * w * 0.24, 0.6, center.z + d * 0.1), Vector3(0.4, 0.3, 0.4), _mat(["#c98a5a", "#a8c07a", "#d5a2a2"][k], 0.9), "Crate")
+		"workshop":
+			_box(root, Vector3(center.x, 0.45, center.z + d * 0.2), Vector3(w * 0.8, 0.14, 0.6), wood, "Bench")
+			_box(root, Vector3(center.x - w * 0.2, 0.8, center.z - d * 0.2), Vector3(0.7, 1.0, 0.7), _mat("#8a9094", 0.7, 0.3), "Machine")
+			for k in 3:
+				_box(root, Vector3(center.x + w * 0.26, 0.28 + float(k) * 0.22, center.z), Vector3(0.4, 0.2, 0.4), wood, "Crate")
+		"hall":
+			_box(root, Vector3(center.x, 0.42, center.z - d * 0.1), Vector3(w * 0.5, 0.36, 0.5), wood, "Desk")
+			_box(root, Vector3(center.x, 0.26, center.z + d * 0.24), Vector3(w * 0.7, 0.24, 0.3), dark, "Bench")
+			_cyl(root, Vector3(center.x - w * 0.34, 0.5, center.z + d * 0.3), 0.16, 0.2, 0.4, _mat("#6f9a6a", 0.95))
+		"classroom":
+			for row in 2:
+				for col in 3:
+					_box(root, Vector3(center.x - w * 0.26 + float(col) * w * 0.26, 0.34, center.z + d * 0.15 - float(row) * d * 0.26), Vector3(0.44, 0.12, 0.34), wood, "Desk")
+			_box(root, Vector3(center.x, 1.0, center.z - d * 0.44), Vector3(w * 0.7, 0.6, 0.06), _mat("#3d4a44", 0.9), "Board")
+		"library":
+			for row in 3:
+				_box(root, Vector3(center.x, 0.8, center.z - d * 0.3 + float(row) * d * 0.28), Vector3(w * 0.8, 1.1, 0.24), wood, "Shelf")
+			_box(root, Vector3(center.x, 0.34, center.z + d * 0.32), Vector3(w * 0.5, 0.14, 0.3), wood, "Desk")
+		"gym":
+			for sx in [-1.0, 1.0]:
+				_box(root, Vector3(center.x + sx * w * 0.22, 0.3, center.z), Vector3(0.5, 0.12, 1.4), dark, "Bench")
+			_box(root, Vector3(center.x, 0.24, center.z + d * 0.3), Vector3(w * 0.8, 0.06, 0.8), cloth, "Mat")
+			for k in 3:
+				_cyl(root, Vector3(center.x - w * 0.34, 0.4, center.z - d * 0.3 + float(k) * 0.3), 0.09, 0.09, 0.3, _mat("#6f7a80", 0.6, 0.4))
+		"hospital":
+			for k in 3:
+				_box(root, Vector3(center.x - w * 0.26 + float(k) * w * 0.26, 0.36, center.z), Vector3(0.7, 0.26, 1.4), _mat("#eef4f0", 0.9), "Bed")
+			_box(root, Vector3(center.x, 0.9, center.z - d * 0.42), Vector3(w * 0.6, 0.5, 0.2), _mat("#cfd8d4", 0.9), "Cabinet")
+		"bank":
+			_box(root, Vector3(center.x, 0.42, center.z - d * 0.1), Vector3(w * 0.8, 0.36, 0.4), _mat("#c9b47a", 0.85), "Counter")
+			_box(root, Vector3(center.x, 0.7, center.z + d * 0.3), Vector3(1.0, 1.2, 1.0), _mat("#8a8f86", 0.7, 0.3), "Vault")
+		"court":
+			_box(root, Vector3(center.x, 0.55, center.z - d * 0.2), Vector3(w * 0.5, 0.5, 0.5), wood, "Bench")
+			for row in 2:
+				_box(root, Vector3(center.x, 0.3 + float(row) * 0.0, center.z + d * 0.1 + float(row) * d * 0.2), Vector3(w * 0.7, 0.24, 0.26), dark, "Gallery")
+		"prison":
+			_box(root, Vector3(center.x, 0.34, center.z - d * 0.2), Vector3(0.6, 0.24, 1.2), _mat("#a89f8f", 0.95), "Cot")
+			for k in 3:
+				_box(root, Vector3(center.x + w * 0.3 + float(k) * 0.12, 0.9, center.z), Vector3(0.03, 1.6, d), dark, "Bars")
+		"cinema":
+			for row in 2:
+				for col in 3:
+					_box(root, Vector3(center.x - w * 0.26 + float(col) * w * 0.26, 0.28, center.z + 0.1 + float(row) * 0.5), Vector3(0.4, 0.36, 0.34), _mat("#7a4a52", 0.95), "Seat")
+			_box(root, Vector3(center.x, 1.1, center.z - d * 0.45), Vector3(w * 0.85, 1.0, 0.06), _emissive("#f2eadf", Color("#ffffff"), 0.5), "Screen")
+		"barn":
+			for k in 3:
+				_box(root, Vector3(center.x - w * 0.3 + float(k) * w * 0.3, 0.42, center.z + d * 0.2), Vector3(0.7, 0.5, 0.7), _mat("#cdb06a", 0.95), "Hay")
+			_box(root, Vector3(center.x, 0.34, center.z - d * 0.25), Vector3(w * 0.6, 0.24, 0.5), wood, "Trough")
+
+
+func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
+	var ctr := b.zone.get_center()
+	var center := Vector3(ctr.x, 0.0, ctr.y)
+	var stone := _mat("#cfc8b4", 0.92)
+	_cyl(root, center + Vector3(0, 0.2, 0), 1.2, 1.3, 0.4, stone)
+	_cyl(root, center + Vector3(0, 0.42, 0), 1.05, 1.05, 0.08, _mat("#78b8c4", 0.25, 0.1))
+	_cyl(root, center + Vector3(0, 0.82, 0), 0.14, 0.22, 0.75, stone)
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + 0.4
+		_box(root, center + Vector3(cos(a) * 2.6, 0.28, sin(a) * 2.6), Vector3(0.9, 0.12, 0.34), _mat("#946b45", 0.92), "Bench")
+		_box(root, center + Vector3(cos(a) * 2.6, 0.12, sin(a) * 2.6), Vector3(0.12, 0.3, 0.3), _mat("#4b4b45", 0.95), "BenchLeg")
+
+
+## Cutaway: roofs and walls fade as the camera moves in, so interiors become visible.
+func _update_cutaway() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cp := cam.position
+	for item in _cut:
+		var center: Vector3 = item["center"]
+		var want: float = clampf((cp.distance_to(center) - 11.0) / 13.0, 0.0, 1.0)
+		if absf(want - float(item["last"])) < 0.02:
+			continue
+		item["last"] = want
+		var alpha := 0.10 + 0.90 * want
+		for raw in item["mats"]:
+			var m: StandardMaterial3D = raw
+			m.albedo_color.a = alpha
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED if alpha < 0.98 else BaseMaterial3D.CULL_BACK
+
 
 func _build_decor() -> void:
 	_lamp_head = _emissive("#f5d994", Color("#ffcf83"), 1.5)
@@ -179,17 +443,14 @@ func _build_decor() -> void:
 
 func _process(_delta: float) -> void:
 	if actors != null: actors.update_citizens(alpha)
-	if world != null: _update_event_fx(_delta)
+	if world != null:
+		_update_cutaway()
+		_update_event_fx(_delta)
 
 ## Wall height per building type; event effects reuse it to sit on the roof.
 func _building_height(b: Building) -> float:
-	match b.type:
-		"house": return 2.4
-		"townhall": return 4.2
-		"market", "cafe": return 2.8
-		"workshop": return 3.2
-		"farm": return 1.7
-	return 1.6
+	var st := _style_for(b.type)
+	return float(st.get("h", 2.6)) + 0.14
 
 ## Flames over a burning building and coloured lights during the festival; rebuilt only when events change.
 func _update_event_fx(delta: float) -> void:

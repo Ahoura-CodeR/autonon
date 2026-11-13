@@ -135,6 +135,19 @@ func _make_citizen(c: Citizen) -> void:
 	var beam_mat:=StandardMaterial3D.new(); beam_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.albedo_color=Color(0.35,0.85,1.0,0.35); beam_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; beam_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	beam.material_override=beam_mat; beam.position.y=1.35; beam.visible=false; body.add_child(beam)
+	# fake AO: a soft dark disc grounds the character even without SSAO
+	var blob := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.26; disc.bottom_radius = 0.26; disc.height = 0.01
+	blob.mesh = disc
+	var blob_mat := StandardMaterial3D.new()
+	blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blob_mat.albedo_color = Color(0.06, 0.09, 0.07, 0.28)
+	blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blob.material_override = blob_mat
+	blob.position = Vector3(0, 0.02, 0)
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(blob)
 	var name_label:=_label(c.name,1.66,48,0.011,LABEL_TEXT); body.add_child(name_label)
 	var status_label:=_label("",1.38,42,0.009,Color("#cfd8d0")); body.add_child(status_label)
 	body.set_meta("marker",marker)
@@ -251,6 +264,11 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 func update_citizens(a: float) -> void:
 	var dt := get_process_delta_time()
 	_time+=dt
+	var cam := get_viewport().get_camera_3d()
+	var cam_dist := 999.0
+	if cam != null:
+		var centre := Vector3(world.map_size.x * 0.5, 0.0, world.map_size.y * 0.5)
+		cam_dist = cam.position.distance_to(centre) - 25.0     # negative = zoomed in
 	for c in world.citizen_list:
 		if not c.alive:
 			if _nodes.has(c.id):
@@ -273,11 +291,12 @@ func update_citizens(a: float) -> void:
 		var beam: MeshInstance3D=n.get_meta("beam")
 		beam.visible=selected
 		var name_label: Label3D=n.get_meta("name_label")
-		name_label.visible=show_names
+		name_label.visible=show_names and (selected or c.id == hover_id or cam_dist < 12.0)
 		name_label.modulate=LABEL_SELECTED if selected else LABEL_TEXT
 		var status_label: Label3D=n.get_meta("status_label")
-		status_label.visible=show_names
 		var st: Array = _status_of(c)
+		var noteworthy := str(st[0]) in ["in love", "angry", "starving", "sick", "fighting", "stealing"]
+		status_label.visible=show_names and (selected or noteworthy or cam_dist < 4.0)
 		if status_label.text != str(st[0]):
 			status_label.text=str(st[0])
 		status_label.modulate=st[1]
