@@ -6,7 +6,7 @@ signal speed_requested(index: int)
 signal action_requested(action: String)
 signal event_requested(type: String)
 
-const SPEED_LABELS := ["II", "1x", "2x", "5x", "10x"]
+const SPEED_LABELS := ["II", "1x", "2x", "5x", "10x", "20x"]
 
 # Past-tense verbs so the feed reads as sentences instead of event codes.
 const VERBS := {
@@ -143,8 +143,8 @@ func _build_control_bar() -> void:
 	var group := ButtonGroup.new()
 	for i in SPEED_LABELS.size():
 		var b := Button.new()
-		b.text = ["Ⅱ", "۱×", "۲×", "۵×", "۱۰×"][i]
-		b.tooltip_text = ["توقف", "سرعت عادی", "دو برابر", "پنج برابر", "ده برابر"][i]
+		b.text = ["Ⅱ", "۱×", "۲×", "۵×", "۱۰×", "۲۰×"][i]
+		b.tooltip_text = ["توقف", "سرعت عادی", "دو برابر", "پنج برابر", "ده برابر", "بیست برابر"][i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(46, 38)
@@ -576,7 +576,7 @@ func _show_overview(m: Dictionary) -> void:
 	for b in world.building_list:
 		if b.job_cap > 0:
 			_line("%s: %d/%d  wage %.2f" % [b.job_title, b.employees.size(), b.job_cap, b.wage_rate])
-	_line("Click a citizen or building to inspect.  Space pause, 1-4 speed, Q quality, C camera mode, F follow, H hide UI, P post FX, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
+	_line("Click a citizen or building to inspect.  Space pause, 1-5 speed, M sound, T story export, F12 photo mode, Q quality, C camera mode, F follow, H hide UI, P post FX, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
 
 
 # ------------------------------------------------------------------ event feed

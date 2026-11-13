@@ -2,7 +2,7 @@ extends Node
 ## Application controller: drives the simulation clock, routes input, wires view and HUD together.
 ## The simulation (World) knows nothing about this script.
 
-const SPEEDS := [0.0, 1.0, 2.0, 5.0, 10.0]
+const SPEEDS := [0.0, 1.0, 2.0, 5.0, 10.0, 20.0]
 const MAX_TICKS_PER_FRAME := 40
 const DEFAULT_SEED := 1337
 
@@ -13,6 +13,7 @@ var hud: Hud
 var post: PostFx
 var speed_index: int = 1
 var sound: SoundSystem
+const SETTINGS := "user://settings.cfg"
 var _run_start_ms := 0
 var _highlights: Array = []
 var accum: float = 0.0
@@ -61,6 +62,7 @@ func _ready() -> void:
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
 		hud.visible = false
+	_load_settings()
 	print("seed: ", seed_value)
 	hud.toast("Seed %d - C camera modes, H hides UI, click a citizen to inspect" % seed_value)
 
@@ -113,6 +115,47 @@ func _write_story() -> void:
 		hud.toast("Arc: " + Director.arc_text(ar[0]))
 
 
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) != OK:
+		return
+	if (cf.get_value("view", "quality", 0) as int) != view.lighting.quality:
+		view.lighting.cycle_quality()
+	post.set_enabled(bool(cf.get_value("view", "post", true)))
+	if bool(cf.get_value("audio", "muted", false)) != sound.muted:
+		sound.toggle_mute()
+	if not _args.has("speed"):
+		set_speed(int(cf.get_value("sim", "speed", 1)))
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("view", "quality", view.lighting.quality)
+	cf.set_value("view", "post", post.enabled)
+	cf.set_value("audio", "muted", sound.muted)
+	cf.set_value("sim", "speed", speed_index)
+	cf.save(SETTINGS)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and view != null and post != null and sound != null:
+		_save_settings()
+
+
+## Thumbnail mode: hide the UI for a frame, save a PNG of the viewport, restore.
+func _photo() -> void:
+	var was := hud.visible
+	hud.visible = false
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("user://screenshots")
+	var path := "user://screenshots/city_seed%d_day%d_%d.png" % [world.seed_value, world.day(), Time.get_ticks_msec()]
+	img.save_png(path)
+	hud.visible = was
+	hud.toast("Photo: " + ProjectSettings.globalize_path(path), UiTheme.GOOD)
+
+
 func set_speed(index: int) -> void:
 	speed_index = clampi(index, 0, SPEEDS.size() - 1)
 	hud.set_speed_button(speed_index)
@@ -162,6 +205,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_speed(3)
 			KEY_4:
 				set_speed(4)
+			KEY_5:
+				set_speed(5)
 			KEY_F5:
 				_on_action("save")
 			KEY_F9:
@@ -173,10 +218,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle("events")
 			KEY_R:
 				hud.toggle("report")
+			KEY_F12:
+				_photo()
 			KEY_T:
 				_write_story()
 			KEY_M:
 				hud.toast("Sound: %s" % ("off" if sound.toggle_mute() else "on"))
+				_save_settings()
 			KEY_N:
 				view.actors.show_names = not view.actors.show_names
 			KEY_Q:
@@ -197,6 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				post.set_enabled(not post.enabled)
 				hud.toast("Post FX: %s" % ("on" if post.enabled else "off"))
+				_save_settings()
 			KEY_ESCAPE:
 				_deselect()
 

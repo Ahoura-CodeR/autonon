@@ -138,7 +138,8 @@ static func _family(w: World) -> void:
 		elif a.spouse < 0:
 			for o in w.citizen_list:
 				if o.id > a.id and o.alive and o.spouse < 0 and not jailed(o, w):
-					if float(a.peek(o.id).get("fr", 0.0)) >= 65.0 and float(o.peek(a.id).get("fr", 0.0)) >= 65.0:
+					var loved: bool = bool((w.pair_flags.get(Social.pair_key(a.id, o.id), {}) as Dictionary).get("love", false))
+					if loved and float(a.peek(o.id).get("fr", 0.0)) >= 65.0 and float(o.peek(a.id).get("fr", 0.0)) >= 65.0:
 						try_marry(w, a, o, 0.2)
 						break
 
