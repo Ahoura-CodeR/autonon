@@ -150,6 +150,11 @@ func _init() -> void:
 	Society._housing(sw)
 	_check(tn.home != old_home and sw.buildings[tn.home].residents.has(tn.id) and not sw.buildings[old_home].residents.has(tn.id), "eviction moves the tenant to another house")
 
+	var c0 := Traffic.car_at(0, 100.0)
+	var c1 := Traffic.car_at(0, 100.0)
+	var cw := Traffic.car_at(1, 100.0)
+	_check(c0["pos"] == c1["pos"] and (c0["pos"] as Vector2).x >= 0.0 and (c0["pos"] as Vector2).x < 48.0 and cw["pos"] != c0["pos"], "car positions are deterministic and stay on the road")
+
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
 	var loaded := SaveSystem.load_slot("test_slot")

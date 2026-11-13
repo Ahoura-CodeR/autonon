@@ -45,6 +45,7 @@ func setup(w: World) -> void:
 	actors.name = "Citizens3D"
 	add_child(actors)
 	actors.setup(self, world)
+	_build_cars()
 
 func _mat(hex: String, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -486,7 +487,55 @@ func _build_decor() -> void:
 				for xx in [-0.28,0.28]: _box(bench,Vector3(xx,0.12,0),Vector3(0.07,0.28,0.07),_mat("#4b4b45"))
 	_flush_trees()
 
+var _cars: Array[Node3D] = []
+var _smoke: CPUParticles3D
+
+func _build_cars() -> void:
+	for c in _cars:
+		c.queue_free()
+	_cars.clear()
+	var tints := ["#d9674f", "#4f86c6", "#e0b64a", "#6aa56a", "#f0ece0", "#8a6fb0"]
+	for i in Traffic.CARS:
+		var car := Node3D.new()
+		var tint := _mat(tints[i % tints.size()], 0.5)
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.22, 0.9)
+		body.mesh = bm; body.material_override = tint; body.position.y = 0.2
+		var cab := MeshInstance3D.new()
+		var cm := BoxMesh.new(); cm.size = Vector3(0.42, 0.2, 0.45)
+		cab.mesh = cm; cab.material_override = _mat("#cfe6ea", 0.2); cab.position = Vector3(0, 0.4, -0.05)
+		car.add_child(body); car.add_child(cab)
+		for sx in [-0.26, 0.26]:
+			for sz in [-0.28, 0.28]:
+				var wh := MeshInstance3D.new()
+				var wm := CylinderMesh.new(); wm.top_radius = 0.1; wm.bottom_radius = 0.1; wm.height = 0.08
+				wh.mesh = wm; wh.material_override = _mat("#2b2b2b"); wh.rotation.z = PI * 0.5
+				wh.position = Vector3(sx, 0.1, sz)
+				car.add_child(wh)
+		add_child(car)
+		_cars.append(car)
+	_smoke = CPUParticles3D.new()
+	_smoke.position = Vector3(Traffic.CROSSING.x, 0.5, Traffic.CROSSING.y)
+	_smoke.amount = 24; _smoke.lifetime = 2.0; _smoke.direction = Vector3.UP; _smoke.spread = 25.0
+	_smoke.initial_velocity_min = 0.4; _smoke.initial_velocity_max = 0.8; _smoke.gravity = Vector3.ZERO
+	var sm := SphereMesh.new(); sm.radius = 0.15; sm.height = 0.3
+	_smoke.mesh = sm; _smoke.material_override = _mat("#8a8a8a")
+	_smoke.emitting = false
+	add_child(_smoke)
+
+func _update_cars() -> void:
+	var t := float(world.tick) + alpha
+	var crash := world.tick < world.crash_until
+	for i in _cars.size():
+		var s := Traffic.car_at(i, t)
+		var p: Vector2 = s["pos"]
+		_cars[i].position = Vector3(p.x, 0.0, p.y)
+		_cars[i].rotation.y = float(s["yaw"])
+		_cars[i].visible = not (crash and p.distance_to(Traffic.CROSSING) < 1.5)
+	_smoke.emitting = crash
+
 func _process(_delta: float) -> void:
+	if world != null and not _cars.is_empty(): _update_cars()
 	if actors != null: actors.update_citizens(alpha)
 	if world != null:
 		_update_cutaway()

@@ -34,6 +34,7 @@ var money_injected: float = 0.0         # exports (money entering the city)
 var money_drained: float = 0.0          # overhead / outside spending (money leaving)
 var initial_money: float = 0.0
 var next_event_id: int = 1
+var crash_until: int = 0               # view-only: smoke at the crossing until this tick
 var gov: Dictionary = {}                # mayor, tax, elected_day, votes
 
 
@@ -243,6 +244,7 @@ func _daily() -> void:
 			Decision.refresh_goal(c, self)
 	Demography.daily(self)
 	Society.daily(self)
+	Traffic.daily(self)
 	WorldEvents.daily(self)
 	day_started.emit(day())
 
