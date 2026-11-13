@@ -24,6 +24,9 @@ class Rig extends Node3D:
 	var brow_l: MeshInstance3D
 	var brow_r: MeshInstance3D
 	var face_key := ""
+	var eyes: Array = []
+	var blink_at := 0.0        # when the next blink starts
+	var blink_until := 0.0     # how long the eyes stay shut
 
 var view: CityView
 var world: World
@@ -78,16 +81,16 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshIns
 	var m:=BoxMesh.new(); m.size=size
 	return _mesh(parent, m, pos, mat)
 
+## World-space labels (~0.45 world units tall, so ~13px at 1080p from a 30-unit camera).
 func _label(text: String, y: float, size: int, pixel: float, color: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = size
-	l.pixel_size = pixel
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.shaded = false
-	l.outline_size = 14
-	l.outline_modulate = Color(0.04, 0.07, 0.09, 0.9)
+	l.outline_size = 9
+	l.outline_modulate = Color(0.03, 0.06, 0.07, 0.95)
 	l.modulate = color
 	l.position = Vector3(0, y, 0)
 	var f := UiTheme.font(false)
@@ -110,6 +113,10 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 	var look:=c.look
 	var shirt:=str(look.get("shirt","#568b83")); var pants:=str(look.get("pants","#394b59"))
 	var skin:=str(look.get("skin","#d8aa88")); var hair:=str(look.get("hair","#49372f"))
+	# a uniform reads at city zoom: the job decides the shirt, so a crowd is legible by colour
+	var uni := _uniform(c)
+	if uni != "":
+		shirt = uni
 	# gender and age are derived from the id so the simulation (and its seeded RNG) is untouched
 	var female: bool = Style.hash2(c.id, 5) < 0.5
 	if c.age >= 55: hair = "#c9c9c9"
@@ -156,14 +163,39 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 	var white := _material("#f4f4f0")
 	for sx in [-1.0, 1.0]:
 		_sphere(head, Vector3(0.055 * float(sx), 0.14, 0.12), 0.030, 0.05, white)
-		_sphere(head, Vector3(0.055 * float(sx), 0.14, 0.145), 0.018, 0.028, eye)
+		var pupil := _sphere(head, Vector3(0.055 * float(sx), 0.14, 0.145), 0.018, 0.028, eye)
+		rig.eyes.append(pupil)
 	rig.brow_l = _box(head, Vector3(-0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
 	rig.brow_r = _box(head, Vector3(0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
 	rig.mouth = _sphere(head, Vector3(0, 0.07, 0.14), 0.02, 0.03, _material("#7a3b3b"))
 	head.scale = Vector3.ONE * 1.22     # big head reads cuter at city zoom
 	var s := 0.92 + 0.20 * Style.hash2(c.id, 11)     # height variety per citizen
+	if c.age < 13:
+		s *= 0.55                                   # child: short body, oversized head
+		head.scale = Vector3.ONE * 1.9
+	elif c.age < 18:
+		s *= 0.78                                   # teen
+		head.scale = Vector3.ONE * 1.45
 	rig.scale = Vector3(s, s, s)
 	return rig
+
+
+## Job colour table: the first keyword that appears in the occupation wins, else the personal shirt.
+const UNIFORMS := {
+	"teacher": "#4361ee", "doctor": "#e8eef2", "nurse": "#dfe9ee", "clerk": "#4361ee",
+	"manager": "#2b3a55", "bank": "#243b6b", "mayor": "#8b1e3f", "guard": "#33415c",
+	"farmer": "#7d8a4a", "farm": "#7d8a4a", "cook": "#e9e3d5", "baker": "#e9e3d5",
+	"builder": "#c98a3f", "miner": "#6b5b45", "mechanic": "#4a5568", "vendor": "#c4703f",
+	"artist": "#9b5de5", "musician": "#9b5de5", "unemployed": "#8d99ae",
+}
+
+
+func _uniform(c: Citizen) -> String:
+	var occ := c.occupation.to_lower()
+	for key in UNIFORMS:
+		if occ.find(str(key)) >= 0:
+			return str(UNIFORMS[key])
+	return ""
 
 func _make_citizen(c: Citizen) -> void:
 	var body:=Node3D.new(); body.name="Citizen_%d_%s" % [c.id,c.name]; add_child(body)
@@ -188,8 +220,8 @@ func _make_citizen(c: Citizen) -> void:
 	blob.position = Vector3(0, 0.02, 0)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(blob)
-	var name_label:=_label(c.name,1.66,48,0.011,LABEL_TEXT); body.add_child(name_label)
-	var status_label:=_label("",1.38,42,0.009,Color("#cfd8d0")); body.add_child(status_label)
+	var name_label:=_label(c.name,1.66,44,0.010,LABEL_TEXT); body.add_child(name_label)
+	var status_label:=_label("",1.40,38,0.0085,Color("#cfd8d0")); body.add_child(status_label)
 	body.set_meta("marker",marker)
 	body.set_meta("beam",beam)
 	body.set_meta("name_label",name_label)
@@ -378,6 +410,13 @@ func update_citizens(a: float) -> void:
 				if wk != "":
 					rig.prop = _prop_for(wk)
 					rig.hand.add_child(rig.prop)
+		if rig.eyes.size() > 0:
+			if _time > rig.blink_at:
+				rig.blink_at = _time + 2.6 + Style.hash2(c.id, 3) * 3.4
+				rig.blink_until = _time + 0.14
+			var open: bool = _time > rig.blink_until
+			for e in rig.eyes:
+				(e as MeshInstance3D).scale.y = 1.0 if open else 0.12
 		var fk := str(c.act.get("type", "")) + ":" + str(c.act.get("aid", "")) + ":" + str(c.act.get("phase", ""))
 		if fk != str(_fx_state.get(c.id, "")):
 			_fx_state[c.id] = fk
@@ -486,10 +525,11 @@ func _fx_burst(c: Citizen, kind: String) -> void:
 		p = n.get_meta("fx")
 	if p == null:
 		p = CPUParticles3D.new()
-		p.one_shot = true
-		p.amount = 9
-		p.lifetime = 0.85
-		p.explosiveness = 0.85
+		p.one_shot = false          # continuous while the activity runs, not one pop
+		p.amount = 7
+		p.lifetime = 0.9
+		p.explosiveness = 0.0
+		p.emitting = false
 		p.direction = Vector3(0, 1, 0)
 		p.spread = 40.0
 		p.initial_velocity_min = 0.5
@@ -524,6 +564,7 @@ func _fx_burst(c: Citizen, kind: String) -> void:
 		_: p.color = Color("#dfe7ea")
 	p.restart()
 	p.emitting = true
+	p.set_meta("kind", kind)
 
 
 func pm_color(p: CPUParticles3D, col: Color) -> void:

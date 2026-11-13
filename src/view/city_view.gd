@@ -83,6 +83,9 @@ func _ground_plane(pos: Vector3, size: Vector2, material: Material) -> void:
 
 func _build_ground() -> void:
 	var ms := world.map_size
+	# apron: the map used to end in a hard dark void at the frame edge, so wrap it in a wider
+	# ring of the same grass colour and let the fog fade it out
+	_ground_plane(Vector3(ms.x * 0.5, -0.30, ms.y * 0.5), Vector2(ms.x + 600.0, ms.y + 600.0), _mat("#7b9a6d"))
 	_ground_plane(Vector3(ms.x * 0.5, -0.12, ms.y * 0.5), Vector2(ms.x, ms.y), _mat("#7b9a6d"))
 	var grass_alt := _mat("#87a578")
 	var road := _mat("#4d585a", 0.95)
@@ -153,11 +156,29 @@ func _style_for(btype: String) -> Dictionary:
 	return {}
 
 
+var _solid_outline: StandardMaterial3D
+
+
+## Same inverted-hull trick as the citizens: walls and roofs share one dark shell so the city
+## silhouettes read as drawn shapes instead of flat shaded boxes.
+func _outline_shell() -> StandardMaterial3D:
+	if _solid_outline == null:
+		_solid_outline = StandardMaterial3D.new()
+		_solid_outline.albedo_color = Color(0.07, 0.08, 0.09)
+		_solid_outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_solid_outline.cull_mode = BaseMaterial3D.CULL_FRONT
+		_solid_outline.grow = true
+		_solid_outline.grow_amount = 0.02
+		_solid_outline.no_depth_test = false
+	return _solid_outline
+
+
 func _solid_mat(hex: String) -> StandardMaterial3D:
 	var m := _mat(hex, 0.95)
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	m.metallic_specular = 0.15
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.next_pass = _outline_shell()
 	return m
 
 
@@ -197,6 +218,14 @@ func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
 	_build_openings(root, b, center, w, d, h + 0.14, trim)
 	_build_feature(root, b, center, w, d, h + 0.14, st, trim)
 	_furnish(root, center, w, d, str(st.get("interior", "home")), wall, trim)
+	# one warm ceiling lamp per interior room so the cutaway view is not flat-lit
+	var bulb := OmniLight3D.new()
+	bulb.position = center + Vector3(0, h * 0.82, 0)
+	bulb.light_color = Color("#ffdca8")
+	bulb.light_energy = 0.55
+	bulb.omni_range = maxf(w, d) * 0.85
+	bulb.shadow_enabled = false
+	root.add_child(bulb)
 	_cut.append({"center": center + Vector3(0.0, h * 0.5, 0.0), "mats": [wall, roof_mat], "last": -1.0})
 
 
@@ -469,8 +498,56 @@ func _tree_part(parts: Dictionary, key: String, xf: Transform3D, col: Color) -> 
 	(parts[key]["xf"] as Array).append(xf)
 	(parts[key]["col"] as Array).append(col)
 
+## Grass tufts: one MultiMesh, three crossed quads per clump, only on grass tiles next to a road
+## (the tile a viewer actually looks at). Placed from a hash so the seed still decides everything.
+var _grass: Array = []
+
+
+func _flush_grass() -> void:
+	if _grass.is_empty():
+		return
+	var sh := Shader.new()
+	sh.code = WIND_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	var xf: Array = []
+	var cols: Array = []
+	for item in _grass:
+		var base := Vector3(float(item["x"]) + 0.5, 0.0, float(item["y"]) + 0.5)
+		var j: float = Style.hash2(int(item["x"]), int(item["y"]))
+		var sc: float = 0.7 + j * 0.6
+		for k in 3:
+			var rot := Basis(Vector3.UP, j * TAU + float(k) * PI / 3.0).scaled(Vector3(sc, sc, sc))
+			xf.append(Transform3D(rot, base + Vector3(0, 0.16 * sc, 0)))
+			cols.append(Color("#88b06f").lightened(j * 0.18))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.55, 0.34)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_geo.add_child(mmi)
+
+
 func _build_decor() -> void:
 	_lamp_head = _emissive("#f5d994", Color("#ffcf83"), 1.5)
+	_grass.clear()
+	var ms := world.map_size
+	for y in range(1, ms.y - 1):
+		for x in range(1, ms.x - 1):
+			if world.ground_at(x, y) != 0:
+				continue
+			if Style.hash2(x * 7, y * 13) < 0.45:
+				continue
+			_grass.append({"x": x, "y": y})
 	for item in world.decor:
 		var x := float(item["x"])+0.5; var z := float(item["y"])+0.5
 		match str(item["k"]):
@@ -486,6 +563,7 @@ func _build_decor() -> void:
 				_box(bench,Vector3(0,0.28,0),Vector3(0.8,0.12,0.28),_mat("#946b45"))
 				for xx in [-0.28,0.28]: _box(bench,Vector3(xx,0.12,0),Vector3(0.07,0.28,0.07),_mat("#4b4b45"))
 	_flush_trees()
+	_flush_grass()
 
 var _cars: Array[Node3D] = []
 var _smoke: CPUParticles3D
