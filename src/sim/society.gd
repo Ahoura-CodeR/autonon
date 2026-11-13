@@ -203,7 +203,26 @@ static func _strikes(w: World) -> void:
 			w.log_event("economic_event", int(b.employees[0]), "strike", "wage_cut", {"employer": b.name, "staff": b.employees.size(), "new_wage": snappedf(b.wage_rate, 0.01)}, "warn")
 
 
+## Hospital: the town pays for treatment of the seriously ill (fee from the hospital's cash, mayor's tax funds it).
+static func _hospital(w: World) -> void:
+	var h := w.first_of_type("hospital")
+	var hall := w.first_of_type("townhall")
+	if h == null:
+		return
+	for c in w.citizen_list:
+		if c.alive and c.health < 35.0 and not jailed(c, w):
+			var fee := 12.0
+			if hall != null and hall.cash >= fee:
+				hall.cash -= fee
+				h.cash += fee
+				c.health = minf(100.0, c.health + 35.0)
+				c.add_memory(w.tick, "treated", -1, h.id, 0.4, 0.5, w.mem_cap())
+				w.count("treatments")
+				w.log_event("health_event", c.id, "treated", "low_health", {"hospital": h.name, "fee": fee}, "info")
+
+
 static func daily(w: World) -> void:
+	_hospital(w)
 	_housing(w)
 	_loans(w)
 	_strikes(w)
