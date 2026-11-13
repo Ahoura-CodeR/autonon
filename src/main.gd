@@ -10,6 +10,7 @@ var world: World
 var view: CityView
 var camera: CameraRig
 var hud: Hud
+var post: PostFx
 var speed_index: int = 1
 var accum: float = 0.0
 var seed_value: int = DEFAULT_SEED
@@ -41,6 +42,8 @@ func _ready() -> void:
 	add_child(camera)
 	hud = Hud.new()
 	add_child(hud)
+	post = PostFx.new()
+	add_child(post)
 	hud.speed_requested.connect(set_speed)
 	hud.action_requested.connect(_on_action)
 	hud.event_requested.connect(_on_event_requested)
@@ -147,6 +150,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.toast("Depth of field: %s" % ("on" if camera.toggle_dof() else "off"))
 				else:
 					hud.toast("Depth of field needs the Forward+ renderer", UiTheme.WARN)
+			KEY_P:
+				post.set_enabled(not post.enabled)
+				hud.toast("Post FX: %s" % ("on" if post.enabled else "off"))
 			KEY_ESCAPE:
 				_deselect()
 

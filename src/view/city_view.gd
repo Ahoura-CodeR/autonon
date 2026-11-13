@@ -16,6 +16,8 @@ var _fx_nodes: Dictionary = {}
 var _fx_want: Dictionary = {}
 var _styles: Dictionary = {}
 var _cut: Array = []
+var _sway: Array = []
+var _sway_t := 0.0
 var _fx_timer := 0.0
 var _fx_clock := 0.0
 
@@ -417,6 +419,7 @@ func _build_decor() -> void:
 				var tree := Node3D.new(); tree.position=Vector3(x,0,z); _geo.add_child(tree)
 				_box(tree,Vector3(0,0.65,0),Vector3(0.16,1.3,0.16),_mat("#72523a"),"Trunk")
 				var leaf := _mat(["#477653","#5b875b","#6d925e"][int(item["v"])%3])
+				var sway_phase := Style.hash2(int(item["x"]), int(item["y"])) * 6.28
 				if int(item["v"]) == 2:
 					# pine: two stacked cones
 					for i in 2:
@@ -425,12 +428,14 @@ func _build_decor() -> void:
 						pine.mesh = cone; pine.material_override = leaf
 						pine.position = Vector3(0, 1.25 + float(i) * 0.62, 0)
 						tree.add_child(pine)
+						_sway.append({"n": pine, "p": sway_phase + float(i)})
 				else:
 					var crown := MeshInstance3D.new(); var sphere := SphereMesh.new()
 					sphere.radius = 0.55 + float(int(item["v"])) * 0.06; sphere.height = 1.25
 					crown.mesh = sphere; crown.material_override = leaf
 					crown.position = Vector3(0, 1.55, 0)
 					tree.add_child(crown)
+					_sway.append({"n": crown, "p": sway_phase})
 			"lamp":
 				var lamp := Node3D.new(); lamp.position=Vector3(x,0,z); _geo.add_child(lamp)
 				_box(lamp,Vector3(0,0.9,0),Vector3(0.07,1.8,0.07),_mat("#424b4b"))
@@ -445,7 +450,15 @@ func _process(_delta: float) -> void:
 	if actors != null: actors.update_citizens(alpha)
 	if world != null:
 		_update_cutaway()
+		_update_sway(_delta)
 		_update_event_fx(_delta)
+
+## Trees breathe a little so the town is never perfectly still.
+func _update_sway(delta: float) -> void:
+	_sway_t += delta
+	for item in _sway:
+		var n: Node3D = item["n"]
+		n.rotation.z = sin(_sway_t * 1.3 + float(item["p"])) * 0.035
 
 ## Wall height per building type; event effects reuse it to sit on the roof.
 func _building_height(b: Building) -> float:
@@ -479,10 +492,14 @@ func _update_event_fx(delta: float) -> void:
 				_fx_nodes["festival"] = _make_festival_lights(hall)
 	for k in _fx_nodes.keys():
 		var node: Node3D = _fx_nodes[k]
-		var light: Node3D = node.get_meta("light", null)
+		var light: Node3D = null
+		if node.has_meta("light"):
+			light = node.get_meta("light")
 		if light is OmniLight3D:
 			(light as OmniLight3D).light_energy = 2.4 + sin(_fx_clock * 13.0) * 0.5
-		var flame: Node3D = node.get_meta("flame", null)
+		var flame: Node3D = null
+		if node.has_meta("flame"):
+			flame = node.get_meta("flame")
 		if flame is MeshInstance3D:
 			(flame as MeshInstance3D).scale = Vector3.ONE * (1.0 + sin(_fx_clock * 9.0) * 0.12)
 

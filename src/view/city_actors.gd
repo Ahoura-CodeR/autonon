@@ -16,6 +16,9 @@ class Rig extends Node3D:
 	var arm_r: Node3D
 	var leg_l: Node3D
 	var leg_r: Node3D
+	var hand: Node3D          # anchor for the prop this citizen is using
+	var prop: Node3D
+	var prop_kind := ""
 	var has_model := false
 
 var view: CityView
@@ -26,6 +29,7 @@ var hover_id := -1
 var show_names := true
 var _nodes: Dictionary = {}
 var _rigs: Dictionary = {}
+var _fx_state: Dictionary = {}
 var _time := 0.0
 var _materials: Dictionary = {}
 
@@ -111,7 +115,12 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 		_capsule(shoulder, Vector3(0, -0.15, 0), 0.050, 0.32, shirt_mat)
 		_sphere(shoulder, Vector3(0, -0.31, 0), 0.055, 0.11, skin_mat)
 		if side < 0.0: rig.arm_l = shoulder
-		else: rig.arm_r = shoulder
+		else:
+			rig.arm_r = shoulder
+			var anchor := Node3D.new()
+			anchor.position = Vector3(0, -0.36, 0.07)
+			shoulder.add_child(anchor)
+			rig.hand = anchor
 	# head on a pivot so it can turn while talking
 	var head := Node3D.new()
 	head.position = Vector3(0, 0.88, 0)
@@ -303,7 +312,166 @@ func update_citizens(a: float) -> void:
 		var rig: Rig = _rigs.get(c.id)
 		if rig != null:
 			_pose(rig, c, _pose_of(c), dt)
+			var wk := _prop_kind_of(c)
+			if rig.prop_kind != wk and rig.hand != null:
+				if rig.prop != null:
+					rig.prop.queue_free()
+					rig.prop = null
+				rig.prop_kind = wk
+				if wk != "":
+					rig.prop = _prop_for(wk)
+					rig.hand.add_child(rig.prop)
+		var fk := str(c.act.get("type", "")) + ":" + str(c.act.get("aid", "")) + ":" + str(c.act.get("phase", ""))
+		if fk != str(_fx_state.get(c.id, "")):
+			_fx_state[c.id] = fk
+			if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
+				_fx_burst(c, str(Activities.get_def(str(c.act.get("aid", ""))).get("fx", "")))
 		n.visible=not c.inside
+
+func _cylp(parent: Node3D, r_top: float, r_bot: float, height: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top; cm.bottom_radius = r_bot; cm.height = height; cm.radial_segments = 10
+	mi.mesh = cm
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+## One small prop per activity; enough to read coffee / book / hammer at a glance.
+func _prop_for(kind: String) -> Node3D:
+	var n := Node3D.new()
+	var wood := _material("#a9793f")
+	var pale := _material("#f0e6d2")
+	var metal := _material("#9aa2a0")
+	match kind:
+		"cup", "glass":
+			_cylp(n, 0.055, 0.05, 0.11, pale)
+		"plate":
+			_cylp(n, 0.11, 0.11, 0.02, pale)
+		"pan":
+			_cylp(n, 0.12, 0.12, 0.05, metal)
+			_box(n, Vector3(0.17, 0.02, 0), Vector3(0.16, 0.02, 0.03), wood)
+		"popcorn":
+			_cylp(n, 0.07, 0.05, 0.12, _material("#f2e2b0"))
+		"basket":
+			_box(n, Vector3.ZERO, Vector3(0.16, 0.09, 0.12), wood)
+		"book", "clipboard", "paper":
+			_box(n, Vector3.ZERO, Vector3(0.14, 0.02, 0.18), _material("#d8e4ea"))
+		"laptop":
+			_box(n, Vector3.ZERO, Vector3(0.18, 0.02, 0.13), metal)
+			_box(n, Vector3(0, 0.07, -0.06), Vector3(0.18, 0.12, 0.02), metal)
+		"cards":
+			_box(n, Vector3.ZERO, Vector3(0.09, 0.03, 0.06), pale)
+		"money":
+			_box(n, Vector3.ZERO, Vector3(0.10, 0.03, 0.05), _material("#cbb35a"))
+		"bag":
+			_box(n, Vector3.ZERO, Vector3(0.14, 0.16, 0.10), _material("#b98e5e"))
+		"gift":
+			_box(n, Vector3.ZERO, Vector3(0.14, 0.12, 0.14), _material("#d9736a"))
+			_box(n, Vector3.ZERO, Vector3(0.15, 0.03, 0.03), pale)
+		"flower":
+			_cylp(n, 0.008, 0.008, 0.18, _material("#5f8a5c"))
+			_sphere(n, Vector3(0, 0.10, 0), 0.045, 0.05, _material("#ff9dc4"))
+		"ring":
+			_cylp(n, 0.03, 0.03, 0.012, _material("#e8d27a"))
+		"pill":
+			_sphere(n, Vector3.ZERO, 0.03, 0.05, pale)
+		"dumbbell":
+			_box(n, Vector3.ZERO, Vector3(0.16, 0.02, 0.02), metal)
+			for sx in [-1.0, 1.0]:
+				_sphere(n, Vector3(float(sx) * 0.08, 0, 0), 0.045, 0.06, _material("#4a4f52"))
+		"ball":
+			_sphere(n, Vector3.ZERO, 0.07, 0.14, _material("#e0b04a"))
+		"hose":
+			_cylp(n, 0.03, 0.03, 0.16, _material("#8f5f4a"))
+		"wheel":
+			_cylp(n, 0.13, 0.13, 0.03, _material("#3f4247"))
+		"hammer", "tool", "baton", "broom", "match", "spray", "cuffs":
+			_box(n, Vector3.ZERO, Vector3(0.03, 0.22, 0.03), wood if kind == "broom" else metal)
+			if kind == "broom":
+				_box(n, Vector3(0, -0.13, 0), Vector3(0.10, 0.06, 0.03), _material("#c9a86a"))
+			elif kind == "match":
+				_sphere(n, Vector3(0, 0.12, 0), 0.02, 0.03, _material("#e0653f"))
+		_:
+			_box(n, Vector3.ZERO, Vector3(0.08, 0.08, 0.08), pale)
+	return n
+
+
+## Which prop the current action calls for, "" when empty-handed.
+func _prop_kind_of(c: Citizen) -> String:
+	if str(c.act.get("phase", "")) != "do":
+		return ""
+	match str(c.act.get("type", "")):
+		"activity":
+			var d := Activities.get_def(str(c.act.get("aid", "")))
+			return str(d.get("prop", ""))
+		"work":
+			var b: Building = world.buildings.get(int(c.act.get("building", -1)))
+			if b != null:
+				return str(Activities.for_job(world, b.type).get("prop", ""))
+		"eat":
+			return "plate"
+		"buy_food":
+			return "bag"
+		"restock":
+			return "basket"
+	return ""
+
+
+## Short particle burst for the activity's fx tag (steam, heart, sweat, coins, smoke ...).
+func _fx_burst(c: Citizen, kind: String) -> void:
+	if kind == "" or not _nodes.has(c.id):
+		return
+	var n: Node3D = _nodes[c.id]
+	var p: CPUParticles3D = null
+	if n.has_meta("fx"):
+		p = n.get_meta("fx")
+	if p == null:
+		p = CPUParticles3D.new()
+		p.one_shot = true
+		p.amount = 9
+		p.lifetime = 0.85
+		p.explosiveness = 0.85
+		p.direction = Vector3(0, 1, 0)
+		p.spread = 40.0
+		p.initial_velocity_min = 0.5
+		p.initial_velocity_max = 1.1
+		p.gravity = Vector3(0, -0.5, 0)
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.2
+		var dot := SphereMesh.new()
+		dot.radius = 0.035
+		dot.height = 0.07
+		p.mesh = dot
+		var pm := StandardMaterial3D.new()
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm.vertex_color_use_as_albedo = true
+		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		p.material_override = pm
+		p.position = Vector3(0, 1.15, 0)
+		p.emitting = false
+		n.add_child(p)
+		n.set_meta("fx", p)
+	match kind:
+		"heart": p.color = Color("#ff9dc4")
+		"star": p.color = Color("#ffd166")
+		"steam": pm_color(p, Color(0.92, 0.92, 0.9, 0.7))
+		"sweat": p.color = Color("#8fd3e8")
+		"coins": p.color = Color("#e8c95a")
+		"smoke": p.color = Color(0.35, 0.35, 0.36, 0.8)
+		"spark": p.color = Color("#ffb04a")
+		"chat": p.color = Color("#8ee6c8")
+		"anger": p.color = Color("#ff7a6a")
+		"zzz": p.color = Color("#cfd8f0")
+		_: p.color = Color("#dfe7ea")
+	p.restart()
+	p.emitting = true
+
+
+func pm_color(p: CPUParticles3D, col: Color) -> void:
+	p.color = col
+
 
 func pick_at(p: Vector3) -> int:
 	var best:=-1; var dist:=0.48
