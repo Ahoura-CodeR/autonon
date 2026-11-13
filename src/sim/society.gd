@@ -33,6 +33,12 @@ static func arrest(w: World, c: Citizen, crime: String, caught_p: float) -> void
 			n += 1
 	if n >= MAX_JAILED:
 		return
+	var judge := _judge(w, c)
+	var court := w.first_of_type("court")
+	if judge != null and court != null and w.rng.randf() < 0.2 * judge.t("honesty") + 0.05:
+		w.count("acquittals")
+		w.log_event("justice_event", c.id, "acquitted", crime, {"judge": judge.name, "court": court.name}, "info")
+		return
 	var days := 1 + int(c.t("violence") > 0.6)
 	var fine := minf(c.money, 15.0)
 	c.money -= fine
@@ -47,7 +53,8 @@ static func arrest(w: World, c: Citizen, crime: String, caught_p: float) -> void
 	c.pos = prison.door
 	c.add_memory(w.tick, "jailed", -1, prison.id, -1.0, 0.9, w.mem_cap())
 	w.count("arrests")
-	w.log_event("justice_event", c.id, "sentenced", crime, {"days": days, "fine": snappedf(fine, 0.1), "prison": prison.name}, "warn")
+	w.log_event("justice_event", c.id, "sentenced", crime, {"days": days, "fine": snappedf(fine, 0.1), "prison": prison.name, "judge": judge.name if judge != null else "-"}, "warn")
+	spread_news(w, c, "heard_crime", -0.3)
 
 
 ## Called instead of the normal agent step while sentenced; the prison feeds and rests inmates.
@@ -68,7 +75,80 @@ static func jail_step(c: Citizen, w: World) -> void:
 		w.log_event("justice_event", c.id, "released", "sentence_served", {}, "info")
 
 
+## The most honest free citizen (not the culprit) sits as judge; no dedicated profession yet.
+static func _judge(w: World, accused: Citizen) -> Citizen:
+	var best: Citizen = null
+	for o in w.citizen_list:
+		if o.alive and o.id != accused.id and not jailed(o, w) and o.age >= 25:
+			if best == null or o.t("honesty") > best.t("honesty"):
+				best = o
+	return best
+
+
+## Newspaper + gossip: a share of the city hears about it; some versions blame the wrong person.
+static func spread_news(w: World, about: Citizen, kind: String, valence: float) -> void:
+	for o in w.citizen_list:
+		if not o.alive or o.id == about.id or w.rng.randf() > 0.4:
+			continue
+		var who := about.id
+		if w.rng.randf() < 0.15:
+			var other: Citizen = w.citizen_list[w.rng.randi_range(0, w.citizen_list.size() - 1)]
+			if other.alive and other.id != o.id:
+				who = other.id
+				w.count("rumors_wrong")
+		o.add_memory(w.tick, kind, who, -1, valence, 0.4, w.mem_cap())
+	w.count("news_stories")
+
+
+static func try_marry(w: World, a: Citizen, b: Citizen, p: float) -> bool:
+	if a.spouse >= 0 or b.spouse >= 0 or a.age < 18 or b.age < 18 or w.rng.randf() >= p:
+		return false
+	a.spouse = b.id
+	b.spouse = a.id
+	for c in [a, b]:
+		c.add_memory(w.tick, "married", a.id if c == b else b.id, -1, 0.9, 0.9, w.mem_cap())
+	w.count("marriages")
+	w.log_event("family_event", a.id, "married", "in_love", {"partner": b.name}, "warn")
+	spread_news(w, a, "heard_wedding", 0.3)
+	return true
+
+
+static func _family(w: World) -> void:
+	for a in w.citizen_list:
+		if not a.alive or jailed(a, w):
+			continue
+		var s: Citizen = w.citizens.get(a.spouse)
+		if a.spouse >= 0 and (s == null or not s.alive):
+			a.spouse = -1   # widowed
+			a.add_memory(w.tick, "lost_spouse", -1, -1, -1.0, 1.0, w.mem_cap())
+			continue
+		if a.spouse >= 0 and a.id < s.id:
+			if float(a.peek(s.id).get("fr", 0.0)) < 15.0 or float(s.peek(a.id).get("fr", 0.0)) < 15.0:
+				if w.rng.randf() < 0.3:
+					a.spouse = -1
+					s.spouse = -1
+					w.count("divorces")
+					w.log_event("family_event", a.id, "divorced", "grew_apart", {"partner": s.name}, "warn")
+			elif w.rng.randf() < 0.04 and a.age < 45 and s.age < 45:
+				a.kids += 1
+				s.kids += 1
+				a.money = maxf(0.0, a.money - 20.0)
+				w.count("births")
+				w.log_event("family_event", a.id, "child_born", "married_couple", {"partner": s.name, "kids": a.kids}, "info")
+		elif a.spouse < 0:
+			for o in w.citizen_list:
+				if o.id > a.id and o.alive and o.spouse < 0 and not jailed(o, w):
+					if float(a.peek(o.id).get("fr", 0.0)) >= 65.0 and float(o.peek(a.id).get("fr", 0.0)) >= 65.0:
+						try_marry(w, a, o, 0.2)
+						break
+
+
 static func daily(w: World) -> void:
+	if w.day() % 30 == 0:
+		for c in w.citizen_list:
+			if c.alive:
+				c.age += 1
+	_family(w)
 	var d := w.day()
 	if d >= 2 and (w.gov.is_empty() or d - int(w.gov.get("elected_day", 0)) >= ELECTION_EVERY_DAYS):
 		_election(w)

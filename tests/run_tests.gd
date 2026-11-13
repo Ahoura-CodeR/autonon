@@ -134,6 +134,15 @@ func _init() -> void:
 	sw.run_ticks(World.TICKS_PER_DAY * 3)
 	_check(not Society.jailed(thief, sw) and thief.state != "jailed", "sentence ends with release")
 
+	var ca: Citizen = sw.citizen_list[3]
+	var cb: Citizen = sw.citizen_list[4]
+	ca.spouse = -1; cb.spouse = -1; ca.age = 30; cb.age = 30
+	_check(Society.try_marry(sw, ca, cb, 1.0) and ca.spouse == cb.id and cb.spouse == ca.id, "marriage links both partners")
+	cb.alive = false
+	Society._family(sw)
+	_check(ca.spouse == -1, "widow is freed when the spouse dies")
+	cb.alive = true
+
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
 	var loaded := SaveSystem.load_slot("test_slot")

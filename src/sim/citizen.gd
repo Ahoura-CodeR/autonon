@@ -44,6 +44,8 @@ var job_cooldown: int = 0
 var switch_urge: float = 0.0
 var cool: Dictionary = {}             # "type_building" -> tick until which that option is skipped
 var stats: Dictionary = {}
+var spouse: int = -1
+var kids: int = 0
 var jail_until: int = 0               # tick of release; 0 = free
 var emote: Dictionary = {}            # presentation hint only
 
@@ -246,7 +248,7 @@ func to_dict() -> Dictionary:
 		"health": health, "alive": alive, "rel": r, "memories": memories.duplicate(true), "goal": goal.duplicate(),
 		"act": act.duplicate(), "state": state, "pos": [pos.x, pos.y], "inside": inside,
 		"next_decide": next_decide, "job_cooldown": job_cooldown, "switch_urge": switch_urge,
-		"cool": cool.duplicate(), "stats": stats.duplicate(true), "jail_until": jail_until,
+		"cool": cool.duplicate(), "stats": stats.duplicate(true), "jail_until": jail_until, "spouse": spouse, "kids": kids,
 	}
 
 
@@ -307,4 +309,6 @@ static func from_dict(d: Dictionary) -> Citizen:
 		c.cool[k] = int(d["cool"][k])
 	c.stats = d.get("stats", {}).duplicate(true)
 	c.jail_until = int(d.get("jail_until", 0))
+	c.spouse = int(d.get("spouse", -1))
+	c.kids = int(d.get("kids", 0))
 	return c
