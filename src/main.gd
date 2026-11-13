@@ -12,6 +12,7 @@ var camera: CameraRig
 var hud: Hud
 var post: PostFx
 var speed_index: int = 1
+var sound: SoundSystem
 var accum: float = 0.0
 var seed_value: int = DEFAULT_SEED
 var _args: Dictionary = {}
@@ -44,6 +45,8 @@ func _ready() -> void:
 	add_child(hud)
 	post = PostFx.new()
 	add_child(post)
+	sound = SoundSystem.new()
+	add_child(sound)
 	hud.speed_requested.connect(set_speed)
 	hud.action_requested.connect(_on_action)
 	hud.event_requested.connect(_on_event_requested)
@@ -68,6 +71,7 @@ func _attach(w: World) -> void:
 	world.eventlog.open("user://logs/events_%d_%s.jsonl" % [world.seed_value, stamp])
 	view.setup(world)
 	hud.set_world(world)
+	sound.set_world(world)
 	camera.world_size = Vector2(world.map_size)
 	camera.fit_to_world()
 	accum = 0.0
@@ -133,6 +137,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle("events")
 			KEY_R:
 				hud.toggle("report")
+			KEY_M:
+				hud.toast("Sound: %s" % ("off" if sound.toggle_mute() else "on"))
 			KEY_N:
 				view.actors.show_names = not view.actors.show_names
 			KEY_Q:

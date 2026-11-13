@@ -155,6 +155,9 @@ func _init() -> void:
 	var cw := Traffic.car_at(1, 100.0)
 	_check(c0["pos"] == c1["pos"] and (c0["pos"] as Vector2).x >= 0.0 and (c0["pos"] as Vector2).x < 48.0 and cw["pos"] != c0["pos"], "car positions are deterministic and stay on the road")
 
+	var mus := SoundSystem._make_music(false)
+	_check(mus.data.size() == 8 * SoundSystem.RATE * 2 and mus.data.count(0) < mus.data.size(), "synth music has the expected length and is not silent")
+
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
 	var loaded := SaveSystem.load_slot("test_slot")
