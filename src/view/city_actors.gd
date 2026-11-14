@@ -70,11 +70,11 @@ func _mesh(parent: Node3D, mesh: PrimitiveMesh, pos: Vector3, mat: Material) -> 
 	var n:=MeshInstance3D.new(); n.mesh=mesh; n.material_override=mat; n.position=pos; parent.add_child(n); return n
 
 func _capsule(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var m:=CapsuleMesh.new(); m.radius=radius; m.height=height
+	var m:=CapsuleMesh.new(); m.radius=radius; m.height=height; m.radial_segments=8; m.rings=4
 	return _mesh(parent, m, pos, mat)
 
 func _sphere(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var m:=SphereMesh.new(); m.radius=radius; m.height=height
+	var m:=SphereMesh.new(); m.radius=radius; m.height=height; m.radial_segments=8; m.rings=4
 	return _mesh(parent, m, pos, mat)
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -97,6 +97,43 @@ func _label(text: String, y: float, size: int, pixel: float, color: Color) -> La
 	if f != null:
 		l.font = f
 	return l
+
+## Status as a shape, not words: the spec asks the action be readable without reading text, and
+## Vazirmatn has no symbol glyphs, so each status is a couple of flat boxes instead of a character.
+## [offset, size] per part, built once per status change.
+const ICONS := {
+	"eating": [[Vector3.ZERO, Vector3(0.16, 0.14, 0.10)]],
+	"paid": [[Vector3.ZERO, Vector3(0.16, 0.10, 0.04)]],
+	"shopping": [[Vector3.ZERO, Vector3(0.14, 0.16, 0.10)]],
+	"talking": [[Vector3(0, 0, 0), Vector3(0.18, 0.10, 0.07)], [Vector3(0, -0.09, 0), Vector3(0.08, 0.08, 0.07)]],
+	"hanging out": [[Vector3(0, 0, 0), Vector3(0.18, 0.10, 0.07)], [Vector3(0, -0.09, 0), Vector3(0.08, 0.08, 0.07)]],
+	"helping": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.04, 0.04)], [Vector3(0, -0.02, 0), Vector3(0.04, 0.18, 0.04)]],
+	"angry": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.18, 0.05, 0.04)]],
+	"stealing": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.18, 0.05, 0.04)]],
+	"in love": [[Vector3(0.04, 0, 0), Vector3(0.10, 0.10, 0.06)], [Vector3(-0.04, 0.03, 0), Vector3(0.10, 0.10, 0.06)]],
+	"walking": [[Vector3(-0.04, 0, 0), Vector3(0.05, 0.20, 0.06)], [Vector3(0.05, 0, 0), Vector3(0.05, 0.20, 0.06)]],
+	"working": [[Vector3(0, 0, 0), Vector3(0.18, 0.04, 0.13)], [Vector3(0, 0.06, -0.05), Vector3(0.16, 0.10, 0.02)]],
+	"sleeping": [[Vector3.ZERO, Vector3(0.20, 0.05, 0.12)]],
+	"tired": [[Vector3.ZERO, Vector3(0.20, 0.05, 0.12)]],
+	"harvesting": [[Vector3(0, 0.04, 0), Vector3(0.05, 0.18, 0.05)], [Vector3(0, -0.08, 0), Vector3(0.13, 0.05, 0.04)]],
+	"job hunting": [[Vector3.ZERO, Vector3(0.16, 0.12, 0.02)]],
+	"delivering": [[Vector3.ZERO, Vector3(0.15, 0.16, 0.11)]],
+	"starving": [[Vector3(0, 0.04, 0), Vector3(0.16, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.06, 0.06, 0.04)]],
+	"lonely": [[Vector3(0, 0.05, 0), Vector3(0.05, 0.18, 0.05)]],
+	"sick": [[Vector3(0, 0.05, 0), Vector3(0.05, 0.18, 0.05)]],
+	"happy": [[Vector3.ZERO, Vector3(0.12, 0.12, 0.10)]],
+	"idle": [[Vector3.ZERO, Vector3(0.07, 0.07, 0.07)]],
+}
+
+
+func _icon_parts(n: Node3D, status: String, col: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	for part in ICONS.get(status, ICONS["idle"]) as Array:
+		_box(n, part[0] as Vector3, part[1] as Vector3, mat)
+
 
 ## Body, head, arms and legs as separate meshes on joint pivots. Swap with a .glb when one exists.
 func _make_citizen_visual(c: Citizen) -> Rig:
@@ -221,11 +258,12 @@ func _make_citizen(c: Citizen) -> void:
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(blob)
 	var name_label:=_label(c.name,1.66,44,0.010,LABEL_TEXT); body.add_child(name_label)
-	var status_label:=_label("",1.40,38,0.0085,Color("#cfd8d0")); body.add_child(status_label)
+	var icon:=Node3D.new(); icon.position=Vector3(0,1.42,0); body.add_child(icon)
 	body.set_meta("marker",marker)
 	body.set_meta("beam",beam)
 	body.set_meta("name_label",name_label)
-	body.set_meta("status_label",status_label)
+	body.set_meta("status_icon",icon)
+	body.set_meta("icon_key","")
 	body.set_meta("citizen_id",c.id)
 	_nodes[c.id]=body
 
@@ -390,13 +428,17 @@ func update_citizens(a: float) -> void:
 		var name_label: Label3D=n.get_meta("name_label")
 		name_label.visible=show_names and (selected or c.id == hover_id or cam_dist < 12.0)
 		name_label.modulate=LABEL_SELECTED if selected else LABEL_TEXT
-		var status_label: Label3D=n.get_meta("status_label")
 		var st: Array = _status_of(c)
-		var noteworthy := str(st[0]) in ["in love", "angry", "starving", "sick", "fighting", "stealing"]
-		status_label.visible=show_names and (selected or noteworthy or cam_dist < 4.0)
-		if status_label.text != str(st[0]):
-			status_label.text=str(st[0])
-		status_label.modulate=st[1]
+		var noteworthy := str(st[0]) in ["in love", "angry", "starving", "sick", "fighting", "stealing", "working", "eating"]
+		var icon: Node3D=n.get_meta("status_icon")
+		icon.visible=show_names and (selected or noteworthy or cam_dist < 4.0)
+		var key := str(st[0]) + "|" + str(st[1])
+		if str(n.get_meta("icon_key","")) != key:      # a couple of boxes per state change, not per frame
+			for old_child in icon.get_children():
+				icon.remove_child(old_child)
+				old_child.queue_free()
+			_icon_parts(icon, str(st[0]), st[1] as Color)
+			n.set_meta("icon_key", key)
 		var rig: Rig = _rigs.get(c.id)
 		if rig != null:
 			_pose(rig, c, _pose_of(c), dt)

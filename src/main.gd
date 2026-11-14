@@ -14,9 +14,11 @@ var post: PostFx
 var speed_index: int = 1
 var sound: SoundSystem
 const SETTINGS := "user://settings.cfg"
-var _run_start_ms := 0
 var _highlights: Array = []
 var accum: float = 0.0
+## Seconds of recorded/running footage. Derived from frame delta, not wall clock: under
+## --write-movie the wall clock ignores --fixed-fps and makes highlights.md useless for editing.
+var clock := 0.0
 var seed_value: int = DEFAULT_SEED
 var _args: Dictionary = {}
 
@@ -62,6 +64,9 @@ func _ready() -> void:
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
 		hud.visible = false
+	if int(_args.get("portrait", "0")) == 1:
+		DisplayServer.window_set_size(Vector2i(1080, 1920))
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
 	if _args.has("panel"):
 		hud.toggle(str(_args["panel"]))
 	_load_settings()
@@ -79,19 +84,19 @@ func _attach(w: World) -> void:
 	hud.set_world(world)
 	sound.set_world(world)
 	world.event_logged.connect(_on_story_event)
-	_run_start_ms = Time.get_ticks_msec()
+	clock = 0.0
 	_highlights.clear()
 	camera.world_size = Vector2(world.map_size)
 	camera.fit_to_world()
 	accum = 0.0
 
 
-## Story director hook: cut the camera to big events and log them with wall-clock time for editing.
+## Story director hook: cut the camera to big events and log them with the footage clock for editing.
 func _on_story_event(e: Dictionary) -> void:
 	var sc := Director.score(e)
 	if sc < 5:
 		return
-	var sec := float(Time.get_ticks_msec() - _run_start_ms) / 1000.0
+	var sec := clock
 	_highlights.append("| %d:%02d | %s | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, e.get("actor_name", "city"), e.get("action", ""), e.get("reason", ""), sc])
 	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
 	if c != null and not c.inside:
@@ -139,6 +144,32 @@ func _save_settings() -> void:
 	cf.save(SETTINGS)
 
 
+func _export_report(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		printerr("Cannot open report ", path, ": ", error_string(FileAccess.get_open_error()))
+		return false
+	f.store_string(Report.build(world))
+	var err := f.get_error()
+	f.close()
+	if err != OK:
+		printerr("Cannot write report ", path, ": ", error_string(err))
+		return false
+	return true
+
+
+func _exit_tree() -> void:
+	if world == null:
+		return
+	var err := DirAccess.make_dir_recursive_absolute("user://reports")
+	if err != OK:
+		printerr("Cannot create reports directory: ", error_string(err))
+		return
+	var path := "user://reports/report_seed%d_day%d.md" % [world.seed_value, world.day()]
+	if _export_report(path):
+		print("Report saved: ", ProjectSettings.globalize_path(path))
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and view != null and post != null and sound != null:
 		_save_settings()
@@ -164,6 +195,7 @@ func set_speed(index: int) -> void:
 
 
 func _process(delta: float) -> void:
+	clock += delta
 	var speed: float = SPEEDS[speed_index]
 	if speed > 0.0:
 		accum += delta * speed / world.sm("seconds_per_tick")
