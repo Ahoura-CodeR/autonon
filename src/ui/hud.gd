@@ -129,7 +129,7 @@ func _build_top_bar() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	var mark := UiTheme.label("◈", 27, UiTheme.ACCENT)
+	var mark := UiTheme.label("•", 27, UiTheme.ACCENT)
 	h.add_child(mark)
 	var brand := VBoxContainer.new()
 	brand.add_theme_constant_override("separation", 0)
@@ -171,7 +171,7 @@ func _build_control_bar() -> void:
 	var group := ButtonGroup.new()
 	for i in SPEED_LABELS.size():
 		var b := Button.new()
-		b.text = ["Ⅱ", "۱×", "۲×", "۵×", "۱۰×", "۲۰×"][i]
+		b.text = ["||", "۱×", "۲×", "۵×", "۱۰×", "۲۰×"][i]
 		b.tooltip_text = ["توقف", "سرعت عادی", "دو برابر", "پنج برابر", "ده برابر", "بیست برابر"][i]
 		b.toggle_mode = true
 		b.button_group = group
