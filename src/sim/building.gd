@@ -30,6 +30,7 @@ var revenue_today: float = 0.0
 var wages_paid_today: float = 0.0
 var lean_days: int = 0
 var stockout: bool = false
+var wage_debt: float = 0.0             # owed to the town hall after a wage bridge
 var present_workers: int = 0           # transient: recomputed every tick
 
 
@@ -110,7 +111,7 @@ func to_state() -> Dictionary:
 		"id": id, "employees": employees.duplicate(), "residents": residents.duplicate(),
 		"cash": cash, "stock": stock.duplicate(), "acc": acc.duplicate(), "wage_rate": wage_rate,
 		"revenue_today": revenue_today, "wages_paid_today": wages_paid_today,
-		"lean_days": lean_days, "stockout": stockout,
+		"lean_days": lean_days, "stockout": stockout, "wage_debt": wage_debt,
 	}
 
 
@@ -135,3 +136,4 @@ func apply_state(d: Dictionary) -> void:
 	wages_paid_today = float(d.get("wages_paid_today", 0.0))
 	lean_days = int(d.get("lean_days", 0))
 	stockout = bool(d.get("stockout", false))
+	wage_debt = float(d.get("wage_debt", 0.0))

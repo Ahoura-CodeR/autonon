@@ -6,7 +6,7 @@ extends RefCounted
 const PATH := "res://data/activities.json"
 const LOVE := ["date", "confess_love", "kiss", "gift", "invite_home"]
 
-# Venue types that do not exist yet reuse a stand-in building until phase C/B add the real ones.
+# Stand-ins for venue types missing from the current world.
 const ALIAS := {
 	"restaurant": "cafe", "bar": "cafe", "club": "cafe", "gym": "cafe", "cinema": "cafe",
 	"library": "townhall", "school": "townhall", "university": "townhall", "hospital": "townhall",
@@ -106,11 +106,14 @@ static func venues(w: World, def: Dictionary) -> Array:
 		if t == "outdoor":
 			out.append(-1)
 			continue
-		var ty := str(ALIAS.get(t, t))
-		if ty == "outdoor":
-			out.append(-1)
-			continue
-		for b in w.buildings_of_type(ty):
+		var buildings := w.buildings_of_type(t)
+		if buildings.is_empty():
+			var fallback := str(ALIAS.get(t, t))
+			if fallback == "outdoor":
+				out.append(-1)
+				continue
+			buildings = w.buildings_of_type(fallback)
+		for b in buildings:
 			out.append(b.id)
 	return out
 

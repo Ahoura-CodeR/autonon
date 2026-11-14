@@ -107,7 +107,9 @@ static func _burn(w: World, ev: Dictionary) -> void:
 		var q := float(b.stock[k])
 		lost += q * 0.5
 		b.stock[k] = q * 0.5
-	b.cash = b.cash * 0.5
+	var cash_lost := b.cash * 0.5
+	b.cash -= cash_lost
+	w.money_drained += cash_lost
 	ev["building"] = b.id
 	w.count("fires")
 	w.log_event("world_event", -1, "building_fire", "accident", {"place": b.name, "goods_lost": snappedf(lost, 0.1)}, "critical")

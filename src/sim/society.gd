@@ -132,7 +132,9 @@ static func _family(w: World) -> void:
 			elif w.rng.randf() < 0.04 and a.age < 45 and s.age < 45:
 				a.kids += 1
 				s.kids += 1
-				a.money = maxf(0.0, a.money - 20.0)
+				var cost := minf(a.money, 20.0)
+				a.money -= cost
+				w.money_drained += cost
 				w.count("births")
 				w.log_event("family_event", a.id, "child_born", "married_couple", {"partner": s.name, "kids": a.kids}, "info")
 		elif a.spouse < 0:

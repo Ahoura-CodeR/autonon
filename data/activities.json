@@ -445,7 +445,7 @@
    "fa": "کلاس درس",
    "cls": "study",
    "loc": [
-    "townhall"
+    "school"
    ],
    "pose": "study",
    "mins": 180,
@@ -485,7 +485,7 @@
    "fa": "مطالعه در کتابخانه",
    "cls": "study",
    "loc": [
-    "townhall"
+    "library"
    ],
    "pose": "study",
    "mins": 120,
@@ -568,7 +568,7 @@
    "fa": "تمرین در باشگاه",
    "cls": "leisure",
    "loc": [
-    "cafe"
+    "gym"
    ],
    "pose": "exercise",
    "mins": 70,
@@ -637,8 +637,7 @@
    "fa": "سینما",
    "cls": "leisure",
    "loc": [
-    "cafe",
-    "townhall"
+    "cinema"
    ],
    "pose": "sit",
    "mins": 110,
@@ -1152,7 +1151,7 @@
    "fa": "مراجعه به بیمارستان",
    "cls": "health",
    "loc": [
-    "townhall"
+    "hospital"
    ],
    "pose": "sit",
    "mins": 60,

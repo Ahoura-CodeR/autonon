@@ -61,12 +61,23 @@ static func settle_wages(w: World, c: Citizen) -> void:
 	c.money += pay
 	b.wages_paid_today += pay
 	c.stats["earned_today"] = float(c.stats.get("earned_today", 0.0)) + pay
-	if owed - pay > 0.5:
+	var shortfall := owed - pay
+	if shortfall > 0.0:
+		var hall := w.first_of_type("townhall")
+		if hall != null and hall != b and hall.cash >= shortfall:
+			hall.cash -= shortfall
+			c.money += shortfall
+			b.wage_debt += shortfall
+			b.wages_paid_today += shortfall
+			c.stats["earned_today"] = float(c.stats.get("earned_today", 0.0)) + shortfall
+			c.add_memory(w.tick, "paid_on_credit", -1, b.id, -0.4, 0.4, w.mem_cap())
+			return
+	if shortfall > 0.5:
 		w.count("unpaid_wages")
 		c.add_memory(w.tick, "unpaid", -1, b.id, -0.8, 0.8, w.mem_cap())
 		if int(c.stats.get("unpaid_logged_day", -1)) != w.day():
 			c.stats["unpaid_logged_day"] = w.day()
-			w.log_event("financial_event", c.id, "wages_unpaid", "employer_out_of_cash", {"employer": b.name, "owed": snappedf(owed - pay, 0.1)}, "warn")
+			w.log_event("financial_event", c.id, "wages_unpaid", "employer_out_of_cash", {"employer": b.name, "owed": snappedf(shortfall, 0.1)}, "warn")
 
 
 # ---------------------------------------------------------------- employment
@@ -240,7 +251,18 @@ static func public_works(w: World) -> void:
 static func daily_business(w: World) -> void:
 	var wmin := w.ec("wage_floor")
 	var wmax := w.ec("wage_cap")
+	var hall := w.first_of_type("townhall")
 	for b in w.building_list:
+		# Repay only cash above the next day's payroll and operating costs.
+		# Otherwise a newly funded service can immediately lose its wage grant.
+		if b != hall and b.wage_debt > 0.0 and hall != null:
+			var reserve := b.overhead + b.wage_rate * 8.0 * float(b.employees.size())
+			var repay := minf(b.wage_debt, maxf(0.0, b.cash - reserve))
+			b.cash -= repay
+			hall.cash += repay
+			b.wage_debt -= repay
+			if b.wage_debt <= 0.0:
+				w.log_event("economic_event", -1, "wage_debt_repaid", "recovery", {"employer": b.name, "amount": snappedf(repay, 0.1)}, "info")
 		if b.overhead > 0.0:
 			var o := minf(b.cash, b.overhead)
 			b.cash -= o

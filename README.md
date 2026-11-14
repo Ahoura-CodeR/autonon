@@ -1,18 +1,18 @@
 # CIVITAS — شهر زنده
 
-A living miniature society: 15 autonomous citizens in a colorful town, built with Godot 4.4 and GDScript. Brand direction: CIVITAS — «شهر زنده».
+A living miniature society: 40 autonomous citizens in a colorful town, built with Godot 4.4 and GDScript. Brand direction: CIVITAS — «شهر زنده».
 Citizens decide what to do from needs, personality, goals, memories, relationships and the economy.
 Nothing about their stories is scripted; crises are introduced by you, reactions emerge.
 
-> **Build status:** visual redesign pass 1. The project still requires a local Godot 4.4 parse check and runtime test before publication.
+> **Build status:** work in progress. Godot 4.4 headless runtime and regression tests pass; known limitations are listed in `docs/KNOWN_ISSUES.md`.
 
 ## Visual direction
 
-CIVITAS uses a warm natural palette, forest-dark interface panels, ivory typography and a compact broadcast-friendly HUD. The city remains readable while the event feed, inspector and simulation controls occupy predictable screen zones. The current map renderer is 2D top-down with dimensional building illustration; a true isometric conversion is a separate rendering milestone, not claimed as complete.
+CIVITAS uses a 3D city view, a perspective camera and a compact HUD for the event feed, inspector and simulation controls.
 
 ## Run
 
-1. Install Godot 4.3 or newer (standard build, no .NET).
+1. Install Godot 4.4 (standard build, no .NET).
 2. `godot --path . --import` once (registers the `class_name` scripts), or just open the project in the editor.
 3. Press F5 (main scene: `scenes/main.tscn`).
 
@@ -21,7 +21,7 @@ CIVITAS uses a warm natural palette, forest-dark interface panels, ivory typogra
 | Key / mouse | Action |
 |---|---|
 | Space | pause / resume |
-| 1 / 2 / 3 / 4 | speed 1x / 2x / 5x / 10x (HUD buttons too) |
+| 1 / 2 / 3 / 4 / 5 | speed 1x / 2x / 5x / 10x / 20x |
 | Left click | select citizen or building (inspector on the right) |
 | Wheel, middle/right drag, WASD / arrows | zoom, pan |
 | F | follow the selected citizen |
@@ -33,10 +33,6 @@ CIVITAS uses a warm natural palette, forest-dark interface panels, ivory typogra
 | Esc | clear selection |
 
 One in-game day is 1440 ticks (1 tick = 1 simulated minute). At 1x a tick takes 0.3 s (`sim.seconds_per_tick` in `data/config.json`).
-
-## Visual direction
-
-CIVITAS uses a warm natural palette, forest-dark interface panels, ivory typography and a compact broadcast-friendly HUD. The city remains readable while the event feed, inspector and simulation controls occupy predictable screen zones. The current map renderer is 2D top-down with dimensional building illustration; a true isometric conversion is a separate rendering milestone, not claimed as complete.
 
 ## Run an experiment
 
@@ -92,22 +88,8 @@ Everything random in the simulation uses one seeded `RandomNumberGenerator` stor
 
 ## Known limitations
 
-- Not executed in Godot yet (see status). Economy balance is tuned by reasoning, not by measurement.
+- Long-run economic balance remains unfinished: some wages remain unpaid in 14-day simulations.
 - Citizens "know" a close friend's hunger (familiarity and friendship >= 30) without being told; a deliberate simplification.
 - Loading a save starts a new JSONL log file; earlier log lines stay in the old file.
 - No collision between citizens (they may overlap; the view spreads idle ones slightly).
 - Citizens inside buildings are hidden, shown by window glow at night.
-
-## Visual pass — CIVITAS
-
-This package includes a presentation polish pass for the existing Godot 4 project:
-- refined forest-green / warm-stone palette;
-- subtle deterministic ground grain and sidewalk/road surface detail;
-- layered building contact shadows and more finished house windows/facade trim;
-- fuller tree canopies and softer citizen ground-contact shading;
-- warmer dusk/night lighting;
-- refreshed CIVITAS application icon.
-
-The simulation logic and citizen decision systems are intentionally unchanged in this visual pass.
-
-Open `project.godot` with Godot 4.4. The archive has not been run in the Godot editor in this environment, so please treat this as a source-level visual update rather than a verified engine build.

@@ -177,6 +177,8 @@ func _process(delta: float) -> void:
 		view.alpha = clampf(accum, 0.0, 1.0)
 	else:
 		view.alpha = 1.0
+	if speed > 0.0:
+		sound.update_activities(camera, delta)
 	var mouse := get_viewport().get_mouse_position()
 	view.actors.hover_id = view.pick_citizen_screen(mouse)
 

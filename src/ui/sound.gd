@@ -1,7 +1,7 @@
 class_name SoundSystem
 extends Node
 ## Phase F: all audio is synthesised at start-up (sine/noise PCM), so there are no external files or licences.
-## Buses: Master > Music / Ambient / SFX. M mutes. Reacts to the sim only through World.event_logged.
+## Buses: Master > Music / Ambient / SFX. M mutes. Reads activity state without changing the sim.
 
 const RATE := 16000
 var world: World
@@ -11,6 +11,7 @@ var _hum: AudioStreamPlayer
 var _sfx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bird_timer := 3.0
+var _activity_timer := 0.0
 var muted := false
 
 
@@ -38,6 +39,18 @@ func _ready() -> void:
 		"crash": _make_noise(0.5, 0.5, true), "fire": _make_noise(0.8, 0.3, true), "fanfare": _tone([523.0, 659.0, 784.0, 1046.0], 0.15, 0.6),
 		"lullaby": _tone([784.0, 659.0, 523.0], 0.3, 0.8), "bird": _tone([2400.0, 3000.0, 2700.0], 0.06, 0.1),
 	}
+	var rustle := _make_noise(0.18, 0.6, true)
+	var tapping := _tone([450.0, 650.0], 0.06, 0.25)
+	var voices := _tone([210.0, 260.0, 190.0], 0.09, 0.2)
+	for name in ["page", "water", "eat", "cook", "coffee", "sleep"]:
+		_sfx[name] = rustle
+	for name in ["typing", "chalk", "dice", "punch"]:
+		_sfx[name] = tapping
+	for name in ["mumble", "kiss", "shout"]:
+		_sfx[name] = voices
+	_sfx["shop"] = _sfx["coin"]
+	_sfx["cash"] = _sfx["coin"]
+	_sfx["music"] = _sfx["chime"]
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -49,6 +62,7 @@ func set_world(w: World) -> void:
 	if world != null and world.event_logged.is_connected(_on_event):
 		world.event_logged.disconnect(_on_event)
 	world = w
+	_activity_timer = 0.0
 	world.event_logged.connect(_on_event)
 
 
@@ -79,6 +93,28 @@ func _on_event(e: Dictionary) -> void:
 	var s: String = EVENT_SFX.get(str(e.get("action", "")), "")
 	if s != "":
 		play(s)
+
+
+func update_activities(camera: Camera3D, delta: float = 0.0) -> void:
+	_activity_timer = maxf(0.0, _activity_timer - delta)
+	if world == null or camera == null or muted or _activity_timer > 0.0:
+		return
+	var closest := 28.0 * 28.0
+	var sound := ""
+	for c in world.citizen_list:
+		if not c.alive or c.inside or c.state != "acting" or c.act.get("type", "") != "activity" or c.act.get("phase", "") != "do":
+			continue
+		var pos := Vector3(c.pos.x + 0.5, 0.5, c.pos.y + 0.5)
+		var distance := camera.global_position.distance_squared_to(pos)
+		if distance >= closest or not camera.is_position_in_frustum(pos):
+			continue
+		var name := str(Activities.get_def(str(c.act.get("aid", ""))).get("sfx", ""))
+		if _sfx.has(name):
+			closest = distance
+			sound = name
+	if sound != "":
+		play(sound)
+		_activity_timer = 1.5
 
 
 func _process(delta: float) -> void:
