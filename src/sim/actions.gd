@@ -190,6 +190,9 @@ static func tick(c: Citizen, w: World) -> void:
 			if c.job != b.id:
 				cancel(c, w)
 				return
+			if b.strike_active(w.tick):
+				cancel(c, w)   # a striker leaves the floor; otherwise the shop still counts as staffed
+				return
 			_work_tick(c, w, b)
 			done = w.minute_of_day() >= b.shift_end
 		"sleep":
