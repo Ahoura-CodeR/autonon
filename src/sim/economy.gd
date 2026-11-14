@@ -74,6 +74,10 @@ static func can_hire(w: World, b: Building) -> bool:
 	if b.vacancies() <= 0:
 		return false
 	var bill := b.wage_rate * 8.0 * float(b.employees.size() + 1)
+	# A shop with stock but no staff can never sell, so it can never afford staff again:
+	# let it hire down to its last coins and pay whatever it can from sales.
+	if b.employees.is_empty() and b.stock_of(sale_item(b)) >= 1.0:
+		return b.cash >= bill * 0.4
 	return b.cash >= bill * 1.2
 
 
@@ -174,8 +178,9 @@ static func check_stock(w: World) -> void:
 # ---------------------------------------------------------------- scheduled flows
 static func exports(w: World) -> void:
 	var mult := w.mod("export_price")
-	var shop := w.first_of_type("workshop")
-	if shop != null:
+	# Every producer exports its own surplus, not just the first one: a bigger city has several
+	# workshops and farms, and money only enters the city through exports.
+	for shop in w.buildings_of_type("workshop"):
 		var units := minf(shop.stock_of("goods"), w.ec("export_goods_cap"))
 		if units >= 1.0:
 			var income := units * w.ec("export_goods_price") * mult
@@ -184,8 +189,7 @@ static func exports(w: World) -> void:
 			shop.revenue_today += income
 			w.money_injected += income
 			w.count("exports", int(units))
-	var farm := w.first_of_type("farm")
-	if farm != null:
+	for farm in w.buildings_of_type("farm"):
 		var surplus := minf(maxf(0.0, farm.stock_of("produce") - w.ec("farm_reserve")), w.ec("export_produce_cap"))
 		if surplus >= 1.0:
 			var income2 := surplus * w.ec("export_produce_price") * mult
@@ -200,6 +204,8 @@ const PUBLIC_SERVICE := ["school", "library", "hospital", "court", "prison", "gy
 
 
 ## The town hall funds the civic services, otherwise teaching and nursing go broke and quit.
+## The grant is what the staff actually costs, so it scales with wages instead of being a
+## fixed 6 per slot (which left every public employer permanently short and empty).
 static func service_grants(w: World) -> void:
 	var hall := w.first_of_type("townhall")
 	if hall == null:
@@ -207,7 +213,7 @@ static func service_grants(w: World) -> void:
 	for b in w.building_list:
 		if not (b.type in PUBLIC_SERVICE) or b.job_cap <= 0:
 			continue
-		var grant := float(b.job_cap) * 6.0
+		var grant := b.wage_rate * 8.0 * float(b.job_cap)
 		if hall.cash < grant:
 			break
 		hall.cash -= grant

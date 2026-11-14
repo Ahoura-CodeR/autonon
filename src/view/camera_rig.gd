@@ -51,15 +51,30 @@ func dof_supported() -> bool:
 
 func fit_to_world() -> void:
 	_goal = _center()
-	focus_dist = maxf(world_size.x, world_size.y) * 0.92
-	var vs := get_viewport().get_visible_rect().size
-	if vs.y > 0.0 and vs.x / vs.y < 1.0:
-		focus_dist /= maxf(0.45, vs.x / vs.y)     # portrait: the width is the limiting side
 	_dist = focus_dist
 	_look = _goal
 	_cam_pos = _goal + _offset()
 	position = _cam_pos
 	look_at(_look + Vector3(0.0, 0.6, 0.0), Vector3.UP)
+	# Frame by measuring instead of guessing a margin: project the four map corners, then scale
+	# the distance until they fit the viewport (perspective makes any hand-picked constant wrong).
+	var vs := get_viewport().get_visible_rect().size
+	for _i in 12:
+		var mn := Vector2(1e9, 1e9)
+		var mx := Vector2(-1e9, -1e9)
+		for p in [Vector3(0, 0, 0), Vector3(world_size.x, 0, 0), Vector3(0, 0, world_size.y), Vector3(world_size.x, 0, world_size.y)]:
+			var s := unproject_position(p)
+			mn = Vector2(minf(mn.x, s.x), minf(mn.y, s.y))
+			mx = Vector2(maxf(mx.x, s.x), maxf(mx.y, s.y))
+		var span := Vector2(maxf(1.0, mx.x - mn.x), maxf(1.0, mx.y - mn.y))
+		var fit := maxf(span.x / (vs.x * 0.88), span.y / (vs.y * 0.74))   # UI bars take the top and bottom
+		if absf(fit - 1.0) < 0.01:
+			break
+		focus_dist = clampf(focus_dist * fit, MIN_DIST, MAX_DIST * 4.0)
+		_dist = focus_dist
+		_cam_pos = _goal + _offset()
+		position = _cam_pos
+		look_at(_look + Vector3(0.0, 0.6, 0.0), Vector3.UP)
 
 
 func mode_name() -> String:

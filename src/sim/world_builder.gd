@@ -3,7 +3,10 @@ extends RefCounted
 ## Creates the initial population. Everything random goes through the world's seeded RNG.
 
 const NAMES := ["Aria", "Dara", "Nika", "Kian", "Mina", "Arash", "Sara", "Omid", "Leila", "Bijan", "Yara", "Tara",
-	"Soren", "Ines", "Milo", "Zara", "Hugo", "Noor", "Elias", "Rumi", "Pari", "Jonas", "Maya", "Cyrus"]
+	"Soren", "Ines", "Milo", "Zara", "Hugo", "Noor", "Elias", "Rumi", "Pari", "Jonas", "Maya", "Cyrus",
+	"Navid", "Setare", "Kamran", "Darya", "Ramin", "Sahar", "Farid", "Nilou", "Bardia", "Shirin", "Touraj", "Elham",
+	"Rostam", "Anahita", "Kaveh", "Parisa", "Sohrab", "Zohre", "Arman", "Laleh", "Behnam", "Golnar", "Vahid", "Mitra",
+	"Sepanta", "Nazanin", "Hooman", "Raha", "Adele", "Tristan", "Freya", "Emil", "Nora", "Viktor", "Alma", "Otto"]
 
 # Archetypes only seed the trait values; behaviour is driven by the numbers, not the label.
 const ARCHETYPES := [
@@ -40,6 +43,8 @@ static func populate(w: World) -> void:
 		var c := Citizen.new()
 		c.id = i
 		c.name = str(names[i % names.size()])
+		if i >= names.size():
+			c.name += " " + str(char(65 + (i - names.size()) / names.size()))
 		c.age = w.rng.randi_range(19, 64)
 		var arch: Dictionary = ARCHETYPES[i % ARCHETYPES.size()]
 		c.tag = str(arch["tag"])

@@ -2,13 +2,13 @@
   "sim": {
     "seconds_per_tick": 0.3,
     "start_minute": 360,
-    "population": 26,
+    "population": 40,
     "min_population": 12,
     "max_deaths_per_day": 2,
     "max_crimes_per_day": 2,
     "drama_quiet_days": 2,
-    "map_w": 48,
-    "map_h": 32,
+    "map_w": 64,
+    "map_h": 44,
     "memory_capacity": 24,
     "decision_interval": 10,
     "commitment": 0.15,
@@ -54,10 +54,10 @@
     "farm_wholesale": 2.0,
     "meal_price": 9.0,
     "price_scarcity": 0.8,
-    "export_goods_price": 3.2,
-    "export_goods_cap": 40,
-    "export_produce_price": 1.3,
-    "export_produce_cap": 40,
+    "export_goods_price": 3.6,
+    "export_goods_cap": 70,
+    "export_produce_price": 1.4,
+    "export_produce_cap": 70,
     "farm_reserve": 40,
     "public_works_share": 0.4,
     "public_works_cap": 60,
@@ -79,112 +79,44 @@
   "roads": [
     [
       0,
-      15,
-      48,
+      5,
+      64,
       2
     ],
     [
-      23,
       0,
-      2,
-      32
+      15,
+      64,
+      2
     ],
     [
       0,
-      7,
-      48,
-      1
+      25,
+      64,
+      2
+    ],
+    [
+      0,
+      35,
+      64,
+      2
+    ],
+    [
+      21,
+      0,
+      2,
+      44
+    ],
+    [
+      45,
+      0,
+      2,
+      44
     ]
   ],
   "buildings": [
     {
-      "type": "house",
-      "name": "Maple House",
-      "zone": [
-        2,
-        9,
-        5,
-        4
-      ],
-      "door": [
-        4,
-        8
-      ],
-      "capacity": 4
-    },
-    {
-      "type": "house",
-      "name": "Cedar House",
-      "zone": [
-        9,
-        9,
-        5,
-        4
-      ],
-      "door": [
-        11,
-        8
-      ],
-      "capacity": 4
-    },
-    {
-      "type": "house",
-      "name": "Willow House",
-      "zone": [
-        16,
-        9,
-        5,
-        4
-      ],
-      "door": [
-        18,
-        8
-      ],
-      "capacity": 4
-    },
-    {
-      "type": "house",
-      "name": "Birch House",
-      "zone": [
-        28,
-        9,
-        5,
-        4
-      ],
-      "door": [
-        30,
-        8
-      ],
-      "capacity": 4
-    },
-    {
-      "type": "house",
-      "name": "Aspen House",
-      "zone": [
-        35,
-        9,
-        5,
-        4
-      ],
-      "door": [
-        37,
-        8
-      ],
-      "capacity": 4
-    },
-    {
       "type": "market",
-      "name": "Greenfield Market",
-      "zone": [
-        2,
-        1,
-        8,
-        5
-      ],
-      "door": [
-        5,
-        6
-      ],
       "job_title": "merchant",
       "job_cap": 2,
       "shift": [
@@ -197,21 +129,21 @@
         "food": 40
       },
       "target_stock": 60,
-      "overhead": 5
+      "overhead": 5,
+      "name": "Greenfield Market",
+      "zone": [
+        1,
+        0,
+        8,
+        5
+      ],
+      "door": [
+        5,
+        5
+      ]
     },
     {
       "type": "cafe",
-      "name": "Copper Cup Cafe",
-      "zone": [
-        12,
-        2,
-        7,
-        4
-      ],
-      "door": [
-        15,
-        6
-      ],
       "job_title": "cook",
       "job_cap": 2,
       "shift": [
@@ -225,77 +157,165 @@
         "meal": 10
       },
       "target_stock": 30,
-      "overhead": 4
-    },
-    {
-      "type": "workshop",
-      "name": "Northgate Workshop",
+      "overhead": 4,
+      "name": "Copper Cup Cafe",
       "zone": [
-        28,
-        0,
         11,
-        6
+        0,
+        7,
+        4
       ],
       "door": [
-        33,
-        6
-      ],
-      "job_title": "craftsman",
-      "job_cap": 4,
-      "shift": [
-        480,
-        960
-      ],
-      "wage": 4.0,
-      "cash": 200,
-      "stock": {
-        "goods": 10
-      },
-      "target_stock": 80,
-      "overhead": 8
+        14,
+        4
+      ]
     },
     {
-      "type": "townhall",
-      "name": "Town Hall",
+      "type": "house",
+      "capacity": 4,
+      "name": "Maple House",
       "zone": [
-        41,
         1,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        3,
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Cedar House",
+      "zone": [
+        7,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        9,
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Willow House",
+      "zone": [
+        13,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        15,
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Birch House",
+      "zone": [
+        1,
+        17,
+        5,
+        4
+      ],
+      "door": [
+        3,
+        21
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Aspen House",
+      "zone": [
+        7,
+        17,
+        5,
+        4
+      ],
+      "door": [
+        9,
+        21
+      ]
+    },
+    {
+      "type": "gym",
+      "job_cap": 1,
+      "job_title": "trainer",
+      "shift": [
+        6,
+        20
+      ],
+      "wage": 3.6,
+      "name": "Iron Yard Gym",
+      "zone": [
+        13,
+        17,
+        5,
+        5
+      ],
+      "door": [
+        15,
+        22
+      ]
+    },
+    {
+      "type": "school",
+      "job_cap": 2,
+      "job_title": "teacher",
+      "shift": [
+        8,
+        15
+      ],
+      "wage": 4.0,
+      "name": "Hillside School",
+      "zone": [
+        1,
+        27,
         6,
         5
       ],
       "door": [
-        43,
-        6
-      ],
-      "job_title": "clerk",
+        4,
+        32
+      ]
+    },
+    {
+      "type": "library",
       "job_cap": 1,
+      "job_title": "librarian",
       "shift": [
-        540,
-        1020
+        9,
+        17
       ],
-      "wage": 4.0,
-      "cash": 150,
-      "overhead": 0
+      "wage": 3.6,
+      "name": "Old Library",
+      "zone": [
+        9,
+        27,
+        6,
+        5
+      ],
+      "door": [
+        12,
+        32
+      ]
     },
     {
       "type": "farm",
-      "name": "Sunrise Farm",
-      "zone": [
-        1,
-        18,
-        20,
-        12
-      ],
       "solid": false,
       "solid_rect": [
         3,
-        18,
+        38,
         6,
         4
-      ],
-      "door": [
-        5,
-        17
       ],
       "job_title": "farmer",
       "job_cap": 5,
@@ -309,221 +329,440 @@
         "produce": 60
       },
       "target_stock": 120,
-      "overhead": 6
-    },
-    {
-      "type": "park",
-      "name": "Riverside Park",
+      "overhead": 6,
+      "name": "Sunrise Farm",
       "zone": [
-        42,
-        9,
-        5,
-        5
-      ],
-      "solid": false,
-      "obstacles": [
-        [
-          44,
-          10,
-          2,
-          2
-        ]
-      ],
-      "door": [
-        44,
-        14
-      ]
-    },
-    {
-      "type": "plaza",
-      "name": "Founders Plaza",
-      "zone": [
-        30,
+        1,
+        37,
         18,
-        11,
         6
       ],
-      "solid": false,
-      "obstacles": [
-        [
-          34,
-          20,
-          3,
-          2
-        ]
-      ],
       "door": [
-        35,
-        17
+        10,
+        36
       ]
     },
     {
-      "type": "school",
-      "name": "Hillside School",
-      "zone": [
-        21,
-        18,
-        6,
-        5
-      ],
-      "door": [
-        23,
-        17
-      ],
-      "job_cap": 2,
-      "job_title": "teacher",
+      "type": "workshop",
+      "job_title": "craftsman",
+      "job_cap": 4,
       "shift": [
-        8,
-        15
+        480,
+        960
       ],
-      "wage": 4.0
-    },
-    {
-      "type": "library",
-      "name": "Old Library",
+      "wage": 4.0,
+      "cash": 200,
+      "stock": {
+        "goods": 10
+      },
+      "target_stock": 80,
+      "overhead": 8,
+      "name": "Northgate Workshop",
       "zone": [
-        21,
         24,
-        6,
+        0,
+        11,
         5
       ],
       "door": [
-        23,
-        29
-      ],
-      "job_cap": 1,
-      "job_title": "librarian",
-      "shift": [
-        9,
-        17
-      ],
-      "wage": 3.6
-    },
-    {
-      "type": "gym",
-      "name": "Iron Yard Gym",
-      "zone": [
-        28,
-        24,
-        5,
+        29,
         5
-      ],
-      "door": [
-        30,
-        29
-      ],
-      "job_cap": 1,
-      "job_title": "trainer",
-      "shift": [
-        6,
-        20
-      ],
-      "wage": 3.6
-    },
-    {
-      "type": "hospital",
-      "name": "Mercy Clinic",
-      "zone": [
-        41,
-        18,
-        6,
-        5
-      ],
-      "door": [
-        43,
-        23
-      ],
-      "job_cap": 2,
-      "job_title": "doctor",
-      "shift": [
-        8,
-        20
-      ],
-      "wage": 5.5
-    },
-    {
-      "type": "bank",
-      "name": "Copper Bank",
-      "zone": [
-        41,
-        24,
-        6,
-        3
-      ],
-      "door": [
-        43,
-        27
-      ],
-      "job_cap": 1,
-      "job_title": "banker",
-      "shift": [
-        9,
-        17
-      ],
-      "wage": 5.0
-    },
-    {
-      "type": "court",
-      "name": "Civic Court",
-      "zone": [
-        41,
-        28,
-        6,
-        3
-      ],
-      "door": [
-        43,
-        31
-      ],
-      "job_cap": 1,
-      "job_title": "judge",
-      "shift": [
-        9,
-        16
-      ],
-      "wage": 6.0
+      ]
     },
     {
       "type": "cinema",
-      "name": "Starlight Cinema",
-      "zone": [
-        21,
-        9,
-        6,
-        4
-      ],
-      "door": [
-        23,
-        13
-      ],
       "job_cap": 1,
       "job_title": "projectionist",
       "shift": [
         12,
         23
       ],
-      "wage": 3.4
+      "wage": 3.4,
+      "name": "Starlight Cinema",
+      "zone": [
+        37,
+        0,
+        6,
+        4
+      ],
+      "door": [
+        40,
+        4
+      ]
     },
     {
-      "type": "prison",
-      "name": "Grey Keep",
+      "type": "house",
+      "capacity": 4,
+      "name": "Juniper House",
       "zone": [
+        24,
+        7,
+        5,
+        4
+      ],
+      "door": [
         26,
-        28,
-        3,
-        3
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Linden House",
+      "zone": [
+        31,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        33,
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Acacia House",
+      "zone": [
+        38,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        40,
+        11
+      ]
+    },
+    {
+      "type": "hospital",
+      "job_cap": 2,
+      "job_title": "doctor",
+      "shift": [
+        8,
+        20
+      ],
+      "wage": 5.5,
+      "name": "Mercy Clinic",
+      "zone": [
+        24,
+        17,
+        6,
+        5
       ],
       "door": [
         27,
-        31
+        22
+      ]
+    },
+    {
+      "type": "bank",
+      "job_cap": 1,
+      "job_title": "banker",
+      "shift": [
+        9,
+        17
       ],
+      "wage": 5.0,
+      "name": "Copper Bank",
+      "zone": [
+        32,
+        17,
+        6,
+        3
+      ],
+      "door": [
+        35,
+        20
+      ]
+    },
+    {
+      "type": "prison",
       "job_cap": 1,
       "job_title": "guard",
       "shift": [
         0,
         24
       ],
-      "wage": 3.8
+      "wage": 3.8,
+      "name": "Grey Keep",
+      "zone": [
+        40,
+        17,
+        3,
+        3
+      ],
+      "door": [
+        41,
+        20
+      ]
+    },
+    {
+      "type": "court",
+      "job_cap": 1,
+      "job_title": "judge",
+      "shift": [
+        9,
+        16
+      ],
+      "wage": 6.0,
+      "name": "Civic Court",
+      "zone": [
+        24,
+        27,
+        6,
+        3
+      ],
+      "door": [
+        27,
+        30
+      ]
+    },
+    {
+      "type": "plaza",
+      "solid": false,
+      "obstacles": [
+        [
+          36,
+          29,
+          3,
+          2
+        ]
+      ],
+      "name": "Founders Plaza",
+      "zone": [
+        32,
+        27,
+        10,
+        5
+      ],
+      "door": [
+        37,
+        32
+      ]
+    },
+    {
+      "type": "farm",
+      "solid": false,
+      "solid_rect": [
+        26,
+        38,
+        6,
+        4
+      ],
+      "job_title": "farmer",
+      "job_cap": 5,
+      "shift": [
+        360,
+        840
+      ],
+      "wage": 3.0,
+      "cash": 200,
+      "stock": {
+        "produce": 60
+      },
+      "target_stock": 120,
+      "overhead": 6,
+      "name": "Southfield Farm",
+      "zone": [
+        24,
+        37,
+        18,
+        6
+      ],
+      "door": [
+        33,
+        36
+      ]
+    },
+    {
+      "type": "townhall",
+      "job_title": "clerk",
+      "job_cap": 1,
+      "shift": [
+        540,
+        1020
+      ],
+      "wage": 4.0,
+      "cash": 150,
+      "overhead": 0,
+      "name": "Town Hall",
+      "zone": [
+        48,
+        0,
+        6,
+        5
+      ],
+      "door": [
+        51,
+        5
+      ]
+    },
+    {
+      "type": "market",
+      "job_title": "merchant",
+      "job_cap": 2,
+      "shift": [
+        540,
+        1080
+      ],
+      "wage": 3.5,
+      "cash": 150,
+      "stock": {
+        "food": 40
+      },
+      "target_stock": 60,
+      "overhead": 5,
+      "name": "Harbor Market",
+      "zone": [
+        55,
+        0,
+        8,
+        5
+      ],
+      "door": [
+        59,
+        5
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Poplar House",
+      "zone": [
+        48,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        50,
+        11
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Olive House",
+      "zone": [
+        55,
+        7,
+        5,
+        4
+      ],
+      "door": [
+        57,
+        11
+      ]
+    },
+    {
+      "type": "park",
+      "solid": false,
+      "obstacles": [
+        [
+          50,
+          19,
+          2,
+          2
+        ]
+      ],
+      "name": "Riverside Park",
+      "zone": [
+        48,
+        17,
+        6,
+        5
+      ],
+      "door": [
+        51,
+        22
+      ]
+    },
+    {
+      "type": "cafe",
+      "job_title": "cook",
+      "job_cap": 2,
+      "shift": [
+        660,
+        1200
+      ],
+      "wage": 3.5,
+      "cash": 120,
+      "stock": {
+        "produce": 20,
+        "meal": 10
+      },
+      "target_stock": 30,
+      "overhead": 4,
+      "name": "Blue Kettle Cafe",
+      "zone": [
+        56,
+        17,
+        7,
+        4
+      ],
+      "door": [
+        59,
+        21
+      ]
+    },
+    {
+      "type": "workshop",
+      "job_title": "craftsman",
+      "job_cap": 4,
+      "shift": [
+        480,
+        960
+      ],
+      "wage": 4.0,
+      "cash": 200,
+      "stock": {
+        "goods": 10
+      },
+      "target_stock": 80,
+      "overhead": 8,
+      "name": "Eastgate Foundry",
+      "zone": [
+        48,
+        27,
+        11,
+        5
+      ],
+      "door": [
+        53,
+        32
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Alder House",
+      "zone": [
+        48,
+        37,
+        5,
+        4
+      ],
+      "door": [
+        50,
+        36
+      ]
+    },
+    {
+      "type": "house",
+      "capacity": 4,
+      "name": "Rowan House",
+      "zone": [
+        56,
+        37,
+        5,
+        4
+      ],
+      "door": [
+        58,
+        36
+      ]
     }
   ],
   "events": {
