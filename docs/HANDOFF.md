@@ -8,10 +8,10 @@
 
 | مورد | نتیجه |
 |---|---|
-| `git log` | ۲۱ کامیت، آخرین: `c48b29e Improve activity venues, sound and wage bridge` |
+| `git log` | ۲۶ کامیت، آخرین: `eslah: fix 18 verified bugs and wire every test into run_all` |
 | کامپایل headless (`--quit`) | بدون خطای Parse/Script، exit 0 |
 | **FPS اندازه‌گیری‌شده (این دستگاه، ۱۶۰۰×۹۰۰)** | **Quality Low ≈ ۱۴.۸ · High ≈ ۱۰.۳ — هدف بند ۱۳-۶ (۳۰fps) شکست خورده؛ ~۴۸۴۰ draw call** |
-| `tests/run_tests.gd` | **۴۲ چک، ۰ خطا** — کل اجرا چند دقیقه طول می‌کشد (>۵ دقیقه)، نه ثانیه؛ برای اسکریپت‌های تست تایم‌اوت بالا بگذار |
+| `tests/run_all.gd` | **۸ سوئیت، ۰ خطا** (`run_tests` ۴۲ چک + `test_strike` ۱۱ چک + ۶ فایل مستقل). این تنها عدد معتبر است؛ `run_tests.gd` تنها، تست‌های مستقل را اجرا نمی‌کند |
 | `tests/test_report_on_exit.gd` | پاس |
 | فازها | A، B(۴ برش)، C، D، E، F، G، H، I همه کامیت شده‌اند |
 | جمعیت | ۴۰ (`sim.population` در `data/config.json`)، نقشه ۶۴×۴۴ |

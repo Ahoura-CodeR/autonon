@@ -217,16 +217,25 @@ const PUBLIC_SERVICE := ["school", "library", "hospital", "court", "prison", "gy
 ## The town hall funds the civic services, otherwise teaching and nursing go broke and quit.
 ## The grant is what the staff actually costs, so it scales with wages instead of being a
 ## fixed 6 per slot (which left every public employer permanently short and empty).
+## A short treasury pays everyone the same share instead of draining the buildings that come first.
 static func service_grants(w: World) -> void:
 	var hall := w.first_of_type("townhall")
 	if hall == null:
 		return
+	var need: Array = []
+	var total := 0.0
 	for b in w.building_list:
-		if not (b.type in PUBLIC_SERVICE) or b.job_cap <= 0:
+		if not (b.type in PUBLIC_SERVICE) or b.employees.is_empty():
 			continue
-		var grant := b.wage_rate * 8.0 * float(b.job_cap)
-		if hall.cash < grant:
-			break
+		var grant := b.wage_rate * 8.0 * float(b.employees.size())
+		need.append({"b": b, "g": grant})
+		total += grant
+	if total < 0.01:
+		return
+	var share := minf(1.0, hall.cash / total)
+	for n in need:
+		var b: Building = n["b"]
+		var grant := float(n["g"]) * share
 		hall.cash -= grant
 		b.cash += grant
 		w.count("service_grants")

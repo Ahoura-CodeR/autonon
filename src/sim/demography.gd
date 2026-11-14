@@ -81,6 +81,8 @@ static func _free_house(w: World) -> Building:
 	var best: Building = null
 	var fewest := 99
 	for b in w.buildings_of_type("house"):
+		if b.residents.size() >= b.capacity:
+			continue
 		if b.residents.size() < fewest:
 			fewest = b.residents.size()
 			best = b

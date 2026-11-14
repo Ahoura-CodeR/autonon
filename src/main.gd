@@ -67,6 +67,7 @@ func _ready() -> void:
 	if int(_args.get("portrait", "0")) == 1:
 		DisplayServer.window_set_size(Vector2i(1080, 1920))
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		camera.fit_to_world()   # the window changed after _attach already framed the city
 	if _args.has("panel"):
 		hud.toggle(str(_args["panel"]))
 	_load_settings()

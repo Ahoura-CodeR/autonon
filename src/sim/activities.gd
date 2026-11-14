@@ -342,12 +342,16 @@ static func _nearby_partner(c: Citizen, w: World, bid: int) -> Citizen:
 	var best: Citizen = null
 	var best_d := 6.0
 	for o in w.citizen_list:
-		if o == c or not o.alive or o.inside:
+		if o == c or not o.alive:
 			continue
-		var d := Vector2(o.pos).distance_to(Vector2(c.pos))
+		var same_room := bid >= 0 and o.state == "acting" and int(o.act.get("building", -2)) == bid
+		# indoors the position is stale, so the shared building is what counts; outdoors it is distance
+		var d := 0.0 if same_room else Vector2(o.pos).distance_to(Vector2(c.pos))
+		if bid >= 0 and not same_room:
+			continue
+		if bid < 0 and o.inside:
+			continue
 		if d > best_d:
-			continue
-		if bid >= 0 and not (o.state == "acting" and int(o.act.get("building", -2)) == bid):
 			continue
 		best_d = d
 		best = o

@@ -32,6 +32,7 @@ var speed_buttons: Array = []
 var feed: RichTextLabel
 var news: RichTextLabel
 var _news_lines: Array = []
+var _news_snapshot: Array = []
 var feed_lines: Array = []
 var inspector_box: VBoxContainer
 var inspector_panel: PanelContainer
@@ -486,7 +487,7 @@ func refresh() -> void:
 	if world == null or root == null:
 		return
 	time_label.text = "روز %d  ·  %s" % [world.day(), world.clock_string()]
-	if news != null and str(world.recent_news.size()) != str(_news_lines.size()):
+	if news != null and world.recent_news != _news_snapshot:
 		show_news(world.recent_news)
 	var m := Report.metrics(world)
 	chips["pop"].text = "جمعیت  %d" % int(m["pop"])
@@ -706,6 +707,7 @@ func _on_event(e: Dictionary) -> void:
 ## The HUD has no news feed although the sim spreads rumours; show the last few, and say plainly
 ## when a rumour named the wrong person (spread_news fakes 15% of them on purpose).
 func show_news(items: Array) -> void:
+	_news_snapshot = items.duplicate(true)
 	_news_lines.clear()
 	for n in items:
 		var badge := "[color=#f87171]؟[/color] " if bool(n.get("wrong", false)) else ""

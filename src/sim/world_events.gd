@@ -78,20 +78,7 @@ static func daily(w: World) -> void:
 
 ## The election is decided by personality plus social standing; the winner is remembered in the log.
 static func _elect_mayor(w: World) -> void:
-	var best: Citizen = null
-	var best_score := -1.0
-	for c in w.citizen_list:
-		if not c.alive:
-			continue
-		var score: float = c.t("sociability") * 60.0 + c.t("generosity") * 25.0 + float(c.friend_count()) * 4.0 + c.money * 0.005
-		if score > best_score:
-			best_score = score
-			best = c
-	if best == null:
-		return
-	w.count("elections")
-	best.emote = {"kind": "coin", "until": w.tick + 24}
-	w.log_event("world_event", best.id, "mayor_elected", "won_the_vote", {"role": "mayor", "day": w.day()}, "warn")
+	Society.conduct_election(w)
 
 
 ## Fire hits one workplace, burning half its stock and cash. The building id rides on the event for the view.

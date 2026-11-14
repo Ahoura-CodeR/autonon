@@ -26,6 +26,10 @@ func _ready() -> void:
 
 func setup(w: World) -> void:
 	world = w
+	_cut.clear()
+	if is_instance_valid(_smoke):
+		_smoke.queue_free()
+		_smoke = null
 	if _geo != null:
 		_geo.queue_free()
 	_geo = Node3D.new()

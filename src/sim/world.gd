@@ -87,7 +87,7 @@ func mod(key: String) -> float:
 # ---------------------------------------------------------------- time
 @warning_ignore("integer_division")
 func day() -> int:
-	return tick / TICKS_PER_DAY + 1
+	return maxi(1, (tick - int(cfg["sim"].get("start_minute", 0))) / TICKS_PER_DAY + 1)
 
 
 func minute_of_day() -> int:
@@ -202,7 +202,7 @@ func tick_once() -> void:
 		Economy.public_works(self)
 	if m == 1020:
 		Economy.exports(self)
-	if m == 0:
+	if posmod(tick - int(cfg["sim"].get("start_minute", 0)), TICKS_PER_DAY) == 0:
 		_daily()
 
 

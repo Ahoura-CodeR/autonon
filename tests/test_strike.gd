@@ -44,6 +44,30 @@ func _init() -> void:
 	var w2 := World.from_dict(state)
 	check((w2.buildings[b.id] as Building).strike_until == b.strike_until, "strike_until survives save/load")
 
+	# production and pay stop while the walkout runs (decision alone was not enough)
+	var w3 := World.new_game(7)
+	w3.cfg["sim"]["random_events"] = false
+	var shop := w3.first_of_type("workshop")
+	var emp: Citizen = null
+	for c in w3.citizen_list:
+		if c.alive and c.job == shop.id:
+			emp = c
+			break
+	check(emp != null, "workshop has staff")
+	if emp != null:
+		w3.tick = shop.shift_start
+		var goods0 := shop.stock_of("goods")
+		var owed0 := float(emp.stats.get("owed", 0.0))
+		Actions._work_tick(emp, w3, shop)
+		check(float(emp.stats.get("owed", 0.0)) > owed0, "on shift, work accrues pay")
+		shop.strike_until = w3.tick + 100
+		var goods1 := shop.stock_of("goods")
+		var owed1 := float(emp.stats.get("owed", 0.0))
+		for i in 120:
+			Actions._work_tick(emp, w3, shop)
+		check(float(emp.stats.get("owed", 0.0)) == owed1, "no pay accrues during the strike")
+		check(shop.stock_of("goods") == goods1 and goods1 >= goods0, "no production during the strike")
+
 	# news keeps a bounded tail and records which rumours named the wrong person
 	w.recent_news.clear()
 	for i in 12:

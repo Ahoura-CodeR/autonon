@@ -94,7 +94,7 @@ static func spread_news(w: World, about: Citizen, kind: String, valence: float) 
 		var who := about.id
 		if w.rng.randf() < 0.15:
 			var other: Citizen = w.citizen_list[w.rng.randi_range(0, w.citizen_list.size() - 1)]
-			if other.alive and other.id != o.id:
+			if other.alive and other.id != o.id and other.id != about.id:
 				who = other.id
 				wrong_name = true
 				w.count("rumors_wrong")
@@ -108,12 +108,16 @@ static func spread_news(w: World, about: Citizen, kind: String, valence: float) 
 static func try_marry(w: World, a: Citizen, b: Citizen, p: float) -> bool:
 	if a.spouse >= 0 or b.spouse >= 0 or a.age < 18 or b.age < 18 or w.rng.randf() >= p:
 		return false
+	# the rules live here too, so a future caller cannot marry a pair with no love or friendship
+	var loved: bool = bool((w.pair_flags.get(Social.pair_key(a.id, b.id), {}) as Dictionary).get("love", false))
+	if not loved or float(a.peek(b.id).get("fr", 0.0)) < 65.0 or float(b.peek(a.id).get("fr", 0.0)) < 65.0:
+		return false
 	a.spouse = b.id
 	b.spouse = a.id
 	for c in [a, b]:
 		c.add_memory(w.tick, "married", a.id if c == b else b.id, -1, 0.9, 0.9, w.mem_cap())
 	w.count("marriages")
-	w.log_event("family_event", a.id, "married", "in_love", {"partner": b.name}, "warn")
+	w.log_event("family_event", a.id, "married", "in_love", {"partner": b.name, "partner_id": "npc_%02d" % b.id}, "warn")
 	spread_news(w, a, "heard_wedding", 0.3)
 	return true
 
@@ -133,7 +137,7 @@ static func _family(w: World) -> void:
 					a.spouse = -1
 					s.spouse = -1
 					w.count("divorces")
-					w.log_event("family_event", a.id, "divorced", "grew_apart", {"partner": s.name}, "warn")
+					w.log_event("family_event", a.id, "divorced", "grew_apart", {"partner": s.name, "partner_id": "npc_%02d" % s.id}, "warn")
 			elif w.rng.randf() < 0.04 and a.age < 45 and s.age < 45:
 				a.kids += 1
 				s.kids += 1
@@ -202,6 +206,8 @@ static func _loans(w: World) -> void:
 ## Strike: staff of a distressed employer (wage cut, lean days) protest; the boss concedes a raise.
 static func _strikes(w: World) -> void:
 	for b in w.building_list:
+		if b.strike_active(w.tick):
+			continue   # an ongoing walkout is not renewed every day
 		if b.job_cap > 0 and b.type != "townhall" and b.employees.size() >= 2 and b.lean_days >= 2 and b.wage_rate < b.base_wage * 0.85:
 			b.wage_rate = minf(b.base_wage, b.wage_rate * 1.1)
 			b.strike_until = w.tick + World.TICKS_PER_DAY   # a day out, then back to work
@@ -242,11 +248,11 @@ static func daily(w: World) -> void:
 	_family(w)
 	var d := w.day()
 	if d >= 2 and (w.gov.is_empty() or d - int(w.gov.get("elected_day", 0)) >= ELECTION_EVERY_DAYS):
-		_election(w)
+		conduct_election(w)
 	_old_age(w)
 
 
-static func _election(w: World) -> void:
+static func conduct_election(w: World) -> void:
 	var alive: Array[Citizen] = []
 	for c in w.citizen_list:
 		if c.alive and not jailed(c, w):
@@ -291,6 +297,7 @@ static func _election(w: World) -> void:
 	var mayor: Citizen = cands[win]
 	w.gov = {"mayor": mayor.id, "tax": plat[win], "elected_day": w.day(), "votes": votes.duplicate()}
 	mayor.add_memory(w.tick, "elected_mayor", -1, -1, 0.9, 0.8, w.mem_cap())
+	mayor.emote = {"kind": "coin", "until": w.tick + 24}
 	w.count("elections")
 	w.log_event("politics_event", mayor.id, "elected_mayor", "tight_race" if margin <= 2 else "won_vote",
 		{"votes": votes.duplicate(), "tax": plat[win], "margin": margin}, "warn" if margin <= 2 else "info")

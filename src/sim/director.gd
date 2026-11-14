@@ -26,6 +26,19 @@ static func _other(e: Dictionary) -> String:
 	return str(d.get("with", d.get("partner", "")))
 
 
+## Pair key from citizen ids when the event carries them: two citizens can share a name,
+## and a name-keyed arc would merge two unrelated couples.
+static func _pair_key(e: Dictionary) -> String:
+	var d: Dictionary = e.get("details", {})
+	var other := str(d.get("with_id", d.get("partner_id", "")))
+	var me := str(e.get("actor", ""))
+	if other != "" and me != "" and me != "world":
+		var ids := [me, other]
+		ids.sort()
+		return "|".join(ids)
+	return ""
+
+
 ## Relationship arcs: pairs with at least two steps, e.g. "Ali & Sara: fell_in_love > conflict_escalated > broke_up".
 static func arcs(entries: Array) -> Array:
 	var by_pair: Dictionary = {}
@@ -35,9 +48,11 @@ static func arcs(entries: Array) -> Array:
 			continue
 		var names := [str(e["actor_name"]), _other(e)]
 		names.sort()
-		var key := " & ".join(names)
+		var key := _pair_key(e)
+		if key == "":
+			key = " & ".join(names)
 		if not by_pair.has(key):
-			by_pair[key] = {"pair": key, "steps": [], "last_day": 0}
+			by_pair[key] = {"pair": key, "label": " & ".join(names), "steps": [], "last_day": 0}
 		var arc: Dictionary = by_pair[key]
 		if arc["steps"].is_empty() or arc["steps"][-1] != a:
 			arc["steps"].append(a)
@@ -51,7 +66,7 @@ static func arcs(entries: Array) -> Array:
 
 
 static func arc_text(arc: Dictionary) -> String:
-	return "%s: %s" % [arc["pair"], " > ".join(arc["steps"])]
+	return "%s: %s" % [str(arc.get("label", arc["pair"])), " > ".join(arc["steps"])]
 
 
 ## Narration timeline for one day (or all days when day < 0): scored events, best first inside each day.

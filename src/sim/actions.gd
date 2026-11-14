@@ -209,6 +209,8 @@ static func tick(c: Citizen, w: World) -> void:
 static func _work_tick(c: Citizen, w: World, b: Building) -> void:
 	if w.minute_of_day() < b.shift_start:
 		return
+	if b.strike_active(w.tick):
+		return   # strikers stop producing and stop accruing pay
 	c.stats["owed"] = float(c.stats.get("owed", 0.0)) + b.wage_rate / 60.0
 	var fit := 0.7 + 0.5 * c.energy / 100.0
 	match b.type:
@@ -328,7 +330,7 @@ static func _do_eat_out(c: Citizen, w: World, b: Building) -> void:
 
 static func _do_restock(c: Citizen, w: World, farm: Building) -> void:
 	var emp: Building = w.buildings.get(c.job)
-	if emp == null:
+	if emp == null or emp.strike_active(w.tick):
 		return
 	var item := "food" if emp.type == "market" else "produce"
 	var room := maxf(0.0, emp.target_stock - emp.stock_of(item))

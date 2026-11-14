@@ -158,6 +158,9 @@ func _init() -> void:
 	var ca: Citizen = sw.citizen_list[3]
 	var cb: Citizen = sw.citizen_list[4]
 	ca.spouse = -1; cb.spouse = -1; ca.age = 30; cb.age = 30
+	ca.relation(cb.id)["fr"] = 80.0
+	cb.relation(ca.id)["fr"] = 80.0
+	sw.pair_flags[Social.pair_key(ca.id, cb.id)] = {"love": true}
 	_check(Society.try_marry(sw, ca, cb, 1.0) and ca.spouse == cb.id and cb.spouse == ca.id, "marriage links both partners")
 	cb.alive = false
 	Society._family(sw)
