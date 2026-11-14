@@ -113,7 +113,8 @@ func is_public_venue() -> bool:
 
 func to_state() -> Dictionary:
 	return {
-		"id": id, "employees": employees.duplicate(), "residents": residents.duplicate(),
+		"id": id, "name": name,   # name lets a later config reorder still find this building
+		"employees": employees.duplicate(), "residents": residents.duplicate(),
 		"cash": cash, "stock": stock.duplicate(), "acc": acc.duplicate(), "wage_rate": wage_rate,
 		"revenue_today": revenue_today, "wages_paid_today": wages_paid_today,
 		"lean_days": lean_days, "stockout": stockout, "wage_debt": wage_debt, "strike_until": strike_until,

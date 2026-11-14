@@ -79,8 +79,13 @@ func _attach(w: World) -> void:
 	if world != null:
 		world.eventlog.close()
 	world = w
-	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
-	world.eventlog.open("user://logs/events_%d_%s.jsonl" % [world.seed_value, stamp])
+	# a loaded world carries the log path it was saved with, so the report stays one file
+	var resume := world.eventlog.path != "" and FileAccess.file_exists(world.eventlog.path)
+	if resume:
+		world.eventlog.open(world.eventlog.path, true)
+	else:
+		var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+		world.eventlog.open("user://logs/events_%d_%s.jsonl" % [world.seed_value, stamp])
 	view.setup(world)
 	hud.set_world(world)
 	sound.set_world(world)

@@ -10,13 +10,16 @@ var _file: FileAccess = null
 var _pending: int = 0
 
 
-func open(file_path: String) -> bool:
+func open(file_path: String, append: bool = false) -> bool:
 	close()
 	DirAccess.make_dir_recursive_absolute(file_path.get_base_dir())
-	_file = FileAccess.open(file_path, FileAccess.WRITE)
+	# a loaded game continues the log it was saved with instead of starting a second file
+	_file = FileAccess.open(file_path, FileAccess.READ_WRITE if append else FileAccess.WRITE)
 	if _file == null:
 		push_warning("EventLog: cannot open %s" % file_path)
 		return false
+	if append:
+		_file.seek_end()
 	path = file_path
 	return true
 

@@ -420,6 +420,7 @@ func to_dict() -> Dictionary:
 		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
 		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(), "pace": pace.duplicate(),
 		"recent_news": recent_news.duplicate(true),
+		"log_path": eventlog.path,   # the reload keeps appending to the same session log
 		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
 	}
 
@@ -437,8 +438,18 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 	for e in d["decor"]:
 		w.decor.append({"k": str(e["k"]), "x": int(e["x"]), "y": int(e["y"]), "v": int(e["v"])})
 	w._build_nav()
+	# match saved buildings to the current config by name, not by position in the array
 	for bs in d["buildings"]:
-		w.buildings[int(bs["id"])].apply_state(bs)
+		var key := str(bs.get("name", ""))
+		var target: Building = null
+		for b in w.building_list:
+			if b.name == key:
+				target = b
+				break
+		if target == null:
+			target = w.buildings.get(int(bs["id"]))   # renamed in config: fall back to the old slot
+		if target != null:
+			target.apply_state(bs)
 	for cd in d["citizens"]:
 		var c := Citizen.from_dict(cd)
 		w.citizens[c.id] = c
@@ -463,6 +474,7 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 	w.hourly = d.get("hourly", []).duplicate(true)
 	w.pair_flags = d.get("pair_flags", {}).duplicate(true)
 	w.recent_news = d.get("recent_news", []).duplicate(true)
+	w.eventlog.path = str(d.get("log_path", ""))   # main.gd reopens this when attaching the loaded world
 	w.pace = d.get("pace", {}).duplicate(true)
 	for k in d.get("counts", {}):
 		w.counts[k] = int(d["counts"][k])
