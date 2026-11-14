@@ -92,7 +92,7 @@ static func candidates(c: Citizen, w: World) -> Array:
 		cands.append({"type": "sleep", "building": c.home, "score": ss})
 
 	# --- work and restock
-	if jb != null and jb.in_shift(minute, 15) and not _cooling(c, w, "work", jb.id):
+	if jb != null and jb.in_shift(minute, 15) and not jb.strike_active(w.tick) and not _cooling(c, w, "work", jb.id):
 		var currently_working := str(c.act.get("type", "")) == "work"
 		if currently_working or jb.shift_end - minute > 30:
 			var s3 := 0.95 * (1.0 - 0.35 * c.t("laziness")) * (0.8 + 0.4 * fin_u) + 0.08 * c.t("greed")

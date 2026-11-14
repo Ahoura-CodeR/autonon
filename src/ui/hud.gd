@@ -30,6 +30,8 @@ var time_label: Label
 var chips: Dictionary = {}
 var speed_buttons: Array = []
 var feed: RichTextLabel
+var news: RichTextLabel
+var _news_lines: Array = []
 var feed_lines: Array = []
 var inspector_box: VBoxContainer
 var inspector_panel: PanelContainer
@@ -209,6 +211,13 @@ func _build_feed() -> void:
 	feed.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	feed.add_theme_font_size_override("normal_font_size", 12)
 	v.add_child(feed)
+	news = RichTextLabel.new()
+	news.bbcode_enabled = true
+	news.scroll_following = true
+	news.fit_content = false
+	news.custom_minimum_size = Vector2(0, 34)
+	news.add_theme_font_size_override("normal_font_size", 11)
+	v.add_child(news)
 
 
 func _build_inspector() -> void:
@@ -477,6 +486,8 @@ func refresh() -> void:
 	if world == null or root == null:
 		return
 	time_label.text = "روز %d  ·  %s" % [world.day(), world.clock_string()]
+	if news != null and str(world.recent_news.size()) != str(_news_lines.size()):
+		show_news(world.recent_news)
 	var m := Report.metrics(world)
 	chips["pop"].text = "جمعیت  %d" % int(m["pop"])
 	chips["jobs"].text = "شاغل  %d/%d" % [int(m["employed"]), int(m["pop"])]
@@ -690,6 +701,16 @@ func _on_event(e: Dictionary) -> void:
 	feed.text = "\n".join(feed_lines)
 	if sev == "critical" or ty == "world_event":
 		toast(describe(e), UiTheme.BAD if sev == "critical" else UiTheme.WARN)
+
+
+## The HUD has no news feed although the sim spreads rumours; show the last few, and say plainly
+## when a rumour named the wrong person (spread_news fakes 15% of them on purpose).
+func show_news(items: Array) -> void:
+	_news_lines.clear()
+	for n in items:
+		var badge := "[color=#f87171]؟[/color] " if bool(n.get("wrong", false)) else ""
+		_news_lines.append("%s[color=#8ea3b8]%s[/color] %s" % [badge, str(n.get("subject", "")), str(n.get("kind", "")).replace("_", " ")])
+	news.text = "\n".join(_news_lines)
 
 
 static func describe(e: Dictionary) -> String:

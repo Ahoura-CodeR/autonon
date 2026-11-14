@@ -87,6 +87,7 @@ static func _judge(w: World, accused: Citizen) -> Citizen:
 
 ## Newspaper + gossip: a share of the city hears about it; some versions blame the wrong person.
 static func spread_news(w: World, about: Citizen, kind: String, valence: float) -> void:
+	var wrong_name := false
 	for o in w.citizen_list:
 		if not o.alive or o.id == about.id or w.rng.randf() > 0.4:
 			continue
@@ -95,9 +96,13 @@ static func spread_news(w: World, about: Citizen, kind: String, valence: float) 
 			var other: Citizen = w.citizen_list[w.rng.randi_range(0, w.citizen_list.size() - 1)]
 			if other.alive and other.id != o.id:
 				who = other.id
+				wrong_name = true
 				w.count("rumors_wrong")
 		o.add_memory(w.tick, kind, who, -1, valence, 0.4, w.mem_cap())
 	w.count("news_stories")
+	w.recent_news.append({"day": w.day(), "subject": about.name, "kind": kind, "wrong": wrong_name})
+	if w.recent_news.size() > 6:
+		w.recent_news.pop_front()
 
 
 static func try_marry(w: World, a: Citizen, b: Citizen, p: float) -> bool:
@@ -199,6 +204,7 @@ static func _strikes(w: World) -> void:
 	for b in w.building_list:
 		if b.job_cap > 0 and b.type != "townhall" and b.employees.size() >= 2 and b.lean_days >= 2 and b.wage_rate < b.base_wage * 0.85:
 			b.wage_rate = minf(b.base_wage, b.wage_rate * 1.1)
+			b.strike_until = w.tick + World.TICKS_PER_DAY   # a day out, then back to work
 			for eid in b.employees:
 				var e: Citizen = w.citizens[int(eid)]
 				e.add_memory(w.tick, "strike", -1, b.id, -0.3, 0.6, w.mem_cap())

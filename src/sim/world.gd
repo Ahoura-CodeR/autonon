@@ -13,6 +13,7 @@ var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
 var tick: int = 0
 var map_size: Vector2i = Vector2i(48, 32)
+var recent_news: Array = []              # last rumours, for the HUD news line
 var buildings: Dictionary = {}          # id -> Building
 var building_list: Array[Building] = []
 var citizens: Dictionary = {}           # id -> Citizen
@@ -418,6 +419,7 @@ func to_dict() -> Dictionary:
 		"events": active_events.duplicate(true), "next_event_id": next_event_id, "gov": gov.duplicate(true),
 		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
 		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(), "pace": pace.duplicate(),
+		"recent_news": recent_news.duplicate(true),
 		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
 	}
 
@@ -460,6 +462,7 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 	w.history = d.get("history", []).duplicate(true)
 	w.hourly = d.get("hourly", []).duplicate(true)
 	w.pair_flags = d.get("pair_flags", {}).duplicate(true)
+	w.recent_news = d.get("recent_news", []).duplicate(true)
 	w.pace = d.get("pace", {}).duplicate(true)
 	for k in d.get("counts", {}):
 		w.counts[k] = int(d["counts"][k])
