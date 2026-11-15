@@ -36,6 +36,10 @@ func setup(w: World) -> void:
 	apply_quality()
 
 
+## Street lamps are additive detail: at night only the nearest few are worth their draw cost.
+const LAMPS_LOW := 0
+const LAMPS_FAR := 12
+
 func add_lamp(pos: Vector3) -> void:
 	var l := OmniLight3D.new()
 	l.position = pos
@@ -44,7 +48,7 @@ func add_lamp(pos: Vector3) -> void:
 	l.omni_attenuation = 1.3
 	l.light_energy = 0.0
 	l.shadow_enabled = false
-	l.visible = quality == QUALITY_HIGH
+	l.visible = false
 	add_child(l)
 	lamps.append(l)
 
@@ -70,8 +74,7 @@ func apply_quality() -> void:
 		env.fog_enabled = quality == QUALITY_HIGH
 		if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 			env.ssao_enabled = quality == QUALITY_HIGH
-	for l in lamps:
-		l.visible = quality == QUALITY_HIGH
+	# lamp visibility is decided per frame in _sample() by distance, not by quality alone
 
 
 func _build_environment() -> void:
@@ -173,7 +176,19 @@ func _process(_delta: float) -> void:
 	env.background_energy_multiplier = float(s["bg"])
 	env.fog_light_color = s["fog"]
 	env.fog_density = 0.0075 if storm else 0.0025
+	# Only the lamps near the camera are lit; a whole city of omni lights costs several fps in
+	# GL Compatibility and the far ones are invisible at this zoom anyway.
+	var cam := get_viewport().get_camera_3d()
+	var budget := 0 if quality == QUALITY_LOW else LAMPS_FAR
+	var lit := 0
+	if cam != null and night > 0.02 and budget > 0:
+		lamps.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool:
+			return cam.position.distance_squared_to(a.position) < cam.position.distance_squared_to(b.position))
 	for l in lamps:
-		l.light_energy = night * 2.2
+		var on := lit < budget and night > 0.02
+		l.visible = on
+		l.light_energy = night * 2.2 if on else 0.0
+		if on:
+			lit += 1
 	if glass != null:
 		glass.emission_energy_multiplier = night * 1.7

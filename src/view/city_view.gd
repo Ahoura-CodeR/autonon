@@ -18,6 +18,12 @@ var _styles: Dictionary = {}
 var _cut: Array = []
 var _fx_timer := 0.0
 var _fx_clock := 0.0
+## Boxes and cylinders are collected here and flushed into one MultiMesh per material:
+## the city was ~3300 separate MeshInstance3D, which is where the draw calls went.
+var _batch: Dictionary = {}
+var _batching := true
+var _mat_cache: Dictionary = {}
+var _cyl_meshes: Dictionary = {}
 
 func _ready() -> void:
 	lighting = CityLighting.new()
@@ -52,20 +58,27 @@ func setup(w: World) -> void:
 	_build_cars()
 
 func _mat(hex: String, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
+	var key := "%s|%.2f|%.2f" % [hex, roughness, metallic]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(hex)
 	m.roughness = roughness
 	m.metallic = metallic
+	_mat_cache[key] = m
 	return m
 
 func _emissive(hex: String, glow: Color, strength: float) -> StandardMaterial3D:
-	var m := _mat(hex, 0.35)
+	var m: StandardMaterial3D = _mat(hex, 0.35).duplicate()   # cache is shared; this one gets mutated
 	m.emission_enabled = true
 	m.emission = glow
 	m.emission_energy_multiplier = strength
 	return m
 
-func _box(parent: Node3D, pos: Vector3, size: Vector3, material: Material, name := "Block") -> MeshInstance3D:
+func _box(parent: Node3D, pos: Vector3, size: Vector3, material: Material, name := "Block", rot := Vector3.ZERO) -> MeshInstance3D:
+	if _batching:
+		_push(material, Transform3D(Basis.from_euler(rot).scaled(size), pos))
+		return null
 	var mi := MeshInstance3D.new()
 	mi.name = name
 	var mesh := BoxMesh.new()
@@ -73,6 +86,7 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, material: Material, name 
 	mi.mesh = mesh
 	mi.material_override = material
 	mi.position = pos
+	mi.rotation = rot
 	parent.add_child(mi)
 	return mi
 
@@ -177,8 +191,9 @@ func _outline_shell() -> StandardMaterial3D:
 	return _solid_outline
 
 
+## Not cached: the cutaway fades these per building, so sharing one would fade the whole street.
 func _solid_mat(hex: String) -> StandardMaterial3D:
-	var m := _mat(hex, 0.95)
+	var m := _mat(hex, 0.95).duplicate()
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	m.metallic_specular = 0.15
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -186,13 +201,57 @@ func _solid_mat(hex: String) -> StandardMaterial3D:
 	return m
 
 
-func _cyl(parent: Node3D, pos: Vector3, top_r: float, bot_r: float, height: float, mat: Material) -> MeshInstance3D:
+func _cyl(parent: Node3D, pos: Vector3, top_r: float, bot_r: float, height: float, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	if _batching:
+		var key := "cyl|%s|%.3f|%.3f|%.2f" % [mat.get_instance_id(), top_r, bot_r, height]
+		var mesh: Mesh = _cyl_meshes.get(key)
+		if mesh == null:
+			var cm := CylinderMesh.new()
+			cm.top_radius = top_r; cm.bottom_radius = bot_r; cm.height = height; cm.radial_segments = 12
+			_cyl_meshes[key] = cm
+			mesh = cm
+		_push(mat, Transform3D(Basis.from_euler(rot), pos), mesh)
+		return null
 	var n := MeshInstance3D.new()
 	var m := CylinderMesh.new()
 	m.top_radius = top_r; m.bottom_radius = bot_r; m.height = height; m.radial_segments = 12
 	n.mesh = m; n.material_override = mat; n.position = pos
+	n.rotation = rot
 	parent.add_child(n)
 	return n
+
+
+## Collects one instance for a material; a unit cube scaled by the transform means a single shared mesh.
+func _push(mat: Material, xf: Transform3D, mesh: Mesh = null) -> void:
+	var id: int = mat.get_instance_id()
+	if not _batch.has(id):
+		_batch[id] = {"mat": mat, "xf": [], "mesh": mesh}
+	var d: Dictionary = _batch[id]
+	if mesh != null and d["mesh"] == null:
+		d["mesh"] = mesh
+	(d["xf"] as Array).append(xf)
+
+
+## One MultiMeshInstance3D per material instead of one MeshInstance3D per box.
+func _flush_batch(parent: Node3D) -> void:
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	for id in _batch:
+		var d: Dictionary = _batch[id]
+		var xf: Array = d["xf"]
+		if xf.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = d["mesh"] if d["mesh"] != null else unit
+		mm.instance_count = xf.size()
+		for i in xf.size():
+			mm.set_instance_transform(i, xf[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = d["mat"]
+		parent.add_child(mmi)
+	_batch.clear()
 
 
 func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
@@ -229,8 +288,10 @@ func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
 	bulb.light_energy = 0.55
 	bulb.omni_range = maxf(w, d) * 0.85
 	bulb.shadow_enabled = false
+	bulb.visible = false   # one light per room is 6fps; it only matters once the cutaway opens the roof
 	root.add_child(bulb)
-	_cut.append({"center": center + Vector3(0.0, h * 0.5, 0.0), "mats": [wall, roof_mat], "last": -1.0})
+	_cut.append({"center": center + Vector3(0.0, h * 0.5, 0.0), "mats": [wall, roof_mat], "last": -1.0, "bulb": bulb})
+	_flush_batch(root)
 
 
 func _build_roof(root: Node3D, center: Vector3, w: float, d: float, top: float, kind: String, roof_mat: Material, trim: Material) -> void:
@@ -241,11 +302,9 @@ func _build_roof(root: Node3D, center: Vector3, w: float, d: float, top: float, 
 			var slope := sqrt(half * half + rise * rise) * 1.04
 			var ang := atan2(rise, half)
 			for side in [-1.0, 1.0]:
-				var slab := _box(root, Vector3(center.x + side * half * 0.5, top + rise * 0.5, center.z), Vector3(slope, 0.11, d + 0.3), roof_mat, "Roof")
-				slab.rotation.z = -ang * side
+				_box(root, Vector3(center.x + side * half * 0.5, top + rise * 0.5, center.z), Vector3(slope, 0.11, d + 0.3), roof_mat, "Roof", Vector3(0, 0, -ang * side))
 		"hip":
-			var pyr := _cyl(root, Vector3(center.x, top + 0.45, center.z), 0.02, maxf(w, d) * 0.72, 0.9, roof_mat)
-			pyr.rotation.y = PI * 0.25
+			_cyl(root, Vector3(center.x, top + 0.45, center.z), 0.02, maxf(w, d) * 0.72, 0.9, roof_mat, Vector3(0, PI * 0.25, 0))
 			_box(root, Vector3(center.x, top + 0.08, center.z), Vector3(w + 0.2, 0.16, d + 0.2), trim, "Eave")
 		_:
 			_box(root, Vector3(center.x, top + 0.09, center.z), Vector3(w + 0.24, 0.18, d + 0.24), roof_mat, "Roof")
@@ -297,8 +356,7 @@ func _build_feature(root: Node3D, b: Building, center: Vector3, w: float, d: flo
 	var front_z := center.z + d * 0.5 + 0.02
 	match str(st.get("feature", "")):
 		"awning":
-			var aw := _box(root, Vector3(center.x, h * 0.72, front_z + 0.34), Vector3(w * 0.78, 0.08, 0.68), _mat("#d9a05b", 0.85), "Awning")
-			aw.rotation.x = -0.24
+			_box(root, Vector3(center.x, h * 0.72, front_z + 0.34), Vector3(w * 0.78, 0.08, 0.68), _mat("#d9a05b", 0.85), "Awning", Vector3(-0.24, 0, 0))
 			for sx in [-1.0, 1.0]:
 				_box(root, Vector3(center.x + sx * w * 0.36, h * 0.36, front_z + 0.6), Vector3(0.06, h * 0.72, 0.06), trim, "Post")
 			_box(root, Vector3(center.x, h * 0.95, front_z), Vector3(w * 0.5, 0.24, 0.06), _mat("#3f5a55", 0.8), "Sign")
@@ -309,7 +367,7 @@ func _build_feature(root: Node3D, b: Building, center: Vector3, w: float, d: flo
 			_cyl(root, Vector3(center.x, h + 1.85, center.z), 0.02, 0.62, 0.5, _mat("#8f6a52", 0.8))
 			_box(root, Vector3(center.x + 0.35, h + 2.25, center.z), Vector3(0.6, 0.34, 0.03), _mat("#d9736a", 0.8), "Flag")
 		"clock":
-			_cyl(root, Vector3(center.x, h * 0.82, front_z + 0.04), 0.26, 0.26, 0.06, _mat("#f4efe0", 0.7)).rotation.x = PI * 0.5
+			_cyl(root, Vector3(center.x, h * 0.82, front_z + 0.04), 0.26, 0.26, 0.06, _mat("#f4efe0", 0.7), Vector3(PI * 0.5, 0, 0))
 			_box(root, Vector3(center.x, h * 0.82, front_z + 0.08), Vector3(0.03, 0.18, 0.02), trim, "ClockHand")
 		"columns":
 			for sx in [-1.0, -0.35, 0.35, 1.0]:
@@ -421,6 +479,7 @@ func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
 		var a := TAU * float(k) / 4.0 + 0.4
 		_box(root, center + Vector3(cos(a) * 2.6, 0.28, sin(a) * 2.6), Vector3(0.9, 0.12, 0.34), _mat("#946b45", 0.92), "Bench")
 		_box(root, center + Vector3(cos(a) * 2.6, 0.12, sin(a) * 2.6), Vector3(0.12, 0.3, 0.3), _mat("#4b4b45", 0.95), "BenchLeg")
+	_flush_batch(root)
 
 
 ## Cutaway: roofs and walls fade as the camera moves in, so interiors become visible.
@@ -435,6 +494,9 @@ func _update_cutaway() -> void:
 		if absf(want - float(item["last"])) < 0.02:
 			continue
 		item["last"] = want
+		var bulb: OmniLight3D = item.get("bulb")
+		if bulb != null:
+			bulb.visible = want < 0.85
 		var alpha := 0.10 + 0.90 * want
 		for raw in item["mats"]:
 			var m: StandardMaterial3D = raw
