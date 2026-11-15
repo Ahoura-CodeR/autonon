@@ -8,10 +8,10 @@
 
 | مورد | نتیجه |
 |---|---|
-| `git log` | ۲۶ کامیت، آخرین: `eslah: fix 18 verified bugs and wire every test into run_all` |
+| `git log` | ۲۸ کامیت، آخرین: `critique: a striker leaves the work action, and a broken save cannot half-load` |
 | کامپایل headless (`--quit`) | بدون خطای Parse/Script، exit 0 |
 | **FPS اندازه‌گیری‌شده (این دستگاه، ۱۶۰۰×۹۰۰)** | **Quality Low ≈ ۱۴.۸ · High ≈ ۱۰.۳ — هدف بند ۱۳-۶ (۳۰fps) شکست خورده؛ ~۴۸۴۰ draw call** |
-| `tests/run_all.gd` | **۸ سوئیت، ۰ خطا** (`run_tests` ۴۲ چک + `test_strike` ۱۱ چک + ۶ فایل مستقل). این تنها عدد معتبر است؛ `run_tests.gd` تنها، تست‌های مستقل را اجرا نمی‌کند |
+| `tests/run_all.gd` | **۱۰ سوئیت، ۰ خطا** (`run_tests` ۴۲ + `test_strike` ۱۱ + `test_critique` ۷ + `test_save_identity` ۴ + ۶ فایل مستقل). این تنها عدد معتبر است؛ `run_tests.gd` تنها، تست‌های مستقل را اجرا نمی‌کند |
 | `tests/test_report_on_exit.gd` | پاس |
 | فازها | A، B(۴ برش)، C، D، E، F، G، H، I همه کامیت شده‌اند |
 | جمعیت | ۴۰ (`sim.population` در `data/config.json`)، نقشه ۶۴×۴۴ |
