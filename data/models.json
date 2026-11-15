@@ -1,0 +1,23 @@
+{
+  "_comment": "type -> glb path. Missing file or missing entry falls back to the procedural body, never an error.",
+  "_base": "res://assets/models/",
+  "citizen": {"default": "res://assets/models/citizen.glb"},
+  "buildings": {
+    "house": "res://assets/models/house.glb",
+    "cafe": "res://assets/models/cafe.glb",
+    "market": "res://assets/models/market.glb",
+    "school": "res://assets/models/school.glb",
+    "library": "res://assets/models/library.glb",
+    "hospital": "res://assets/models/hospital.glb",
+    "bank": "res://assets/models/bank.glb",
+    "cinema": "res://assets/models/cinema.glb",
+    "gym": "res://assets/models/gym.glb",
+    "court": "res://assets/models/court.glb",
+    "prison": "res://assets/models/prison.glb",
+    "townhall": "res://assets/models/townhall.glb",
+    "workshop": "res://assets/models/workshop.glb",
+    "farm": "res://assets/models/farm.glb",
+    "park": "res://assets/models/park.glb",
+    "plaza": "res://assets/models/plaza.glb"
+  }
+}

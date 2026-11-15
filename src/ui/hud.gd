@@ -132,7 +132,11 @@ func _build_top_bar() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	var mark := UiTheme.label("•", 27, UiTheme.ACCENT)
+	var mark := TextureRect.new()
+	mark.texture = _icon("city", 27)
+	mark.custom_minimum_size = Vector2(27, 27)
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.modulate = UiTheme.ACCENT
 	h.add_child(mark)
 	var brand := VBoxContainer.new()
 	brand.add_theme_constant_override("separation", 0)
@@ -146,11 +150,20 @@ func _build_top_bar() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(spacer)
-	for key in ["pop", "jobs", "money", "food", "treasury", "mood"]:
+	for key in [["pop", "people"], ["jobs", "city"], ["money", "money"], ["food", "food"], ["treasury", "money"], ["mood", "mood"]]:
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 4)
+		var ic := TextureRect.new()
+		ic.texture = _icon(str(key[1]), 13)
+		ic.custom_minimum_size = Vector2(13, 13)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.modulate = Color("#9ab6a7")
+		chip.add_child(ic)
 		var l := UiTheme.label("", 11, UiTheme.TEXT)
 		l.add_theme_color_override("font_color", Color("#d8e7dc"))
-		h.add_child(l)
-		chips[key] = l
+		chip.add_child(l)
+		h.add_child(chip)
+		chips[key[0]] = l
 	banner = UiTheme.label("", 12, UiTheme.WARN)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -186,8 +199,11 @@ func _build_control_bar() -> void:
 	h.add_child(VSeparator.new())
 	for pair in [["رویداد", "events"], ["آمار", "charts"], ["گزارش", "report"], ["ذخیره", "save"], ["بارگذاری", "load"], ["شهر تازه", "new"]]:
 		var b2 := Button.new()
-		b2.text = pair[0]
-		b2.custom_minimum_size = Vector2(62, 38)
+		b2.text = " " + str(pair[0])
+		b2.icon = _icon(str(pair[1]), 15)
+		b2.expand_icon = false
+		b2.add_theme_constant_override("h_separation", 6)
+		b2.custom_minimum_size = Vector2(78, 38)
 		var act: String = pair[1]
 		b2.pressed.connect(func(): action_requested.emit(act))
 		h.add_child(b2)
@@ -362,6 +378,14 @@ func fill_city_panel() -> void:
 	_line_in(city_box, ", ".join(jailed) if jailed.size() > 0 else "خالی", UiTheme.BAD if jailed.size() > 0 else UiTheme.GOOD, 11)
 
 
+## SVG icon in assets/icons, tinted by the caller through modulate. Missing file = no icon, no error.
+func _icon(name: String, px: int = 16) -> Texture2D:
+	var path := "res://assets/icons/%s.svg" % name
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+
 static func _line_in(box: VBoxContainer, text: String, color: Color, size: int) -> void:
 	var l := UiTheme.label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -400,7 +424,7 @@ func _show_day_card(e: Dictionary) -> void:
 	for item in top:
 		if shown >= 3:
 			break
-		var l := UiTheme.label("• " + str(item["text"]), 12, UiTheme.TEXT)
+		var l := UiTheme.label("· " + str(item["text"]), 12, UiTheme.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		day_card_box.add_child(l)
 		shown += 1

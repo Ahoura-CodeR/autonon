@@ -24,6 +24,24 @@ var _batch: Dictionary = {}
 var _batching := true
 var _mat_cache: Dictionary = {}
 var _cyl_meshes: Dictionary = {}
+const MODELS_JSON := "res://data/models.json"
+var _models: Dictionary = {}
+
+
+## data/models.json is optional: no file, no entry or no .glb all fall back to procedural.
+func _load_models() -> Dictionary:
+	if not FileAccess.file_exists(MODELS_JSON):
+		return {}
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(MODELS_JSON))
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var group: Variant = (raw as Dictionary).get("buildings")
+	return group as Dictionary if typeof(group) == TYPE_DICTIONARY else {}
+
+
+func _model_for(btype: String) -> String:
+	var p := str(_models.get(btype, ""))
+	return p if p != "" and ResourceLoader.exists(p) else ""
 
 func _ready() -> void:
 	lighting = CityLighting.new()
@@ -138,8 +156,24 @@ func _build_road_marks() -> void:
 
 func _build_buildings() -> void:
 	_load_styles()
+	_models = _load_models()
 	_glass = _emissive("#9fd0cf", Color("#ffcf8a"), 0.0)
 	for b in world.building_list:
+		var model_path := _model_for(b.type)
+		if model_path != "":
+			var packed := load(model_path) as PackedScene
+			if packed != null:
+				var m := packed.instantiate() as Node3D
+				if m != null:
+					var r: Rect2i = b.solid_rect if b.solid_rect.has_area() else b.zone
+					if r.has_area():
+						m.position = Vector3(r.position.x + r.size.x * 0.5, 0.0, r.position.y + r.size.y * 0.5)
+					var holder := Node3D.new()
+					holder.name = "Building_%d_%s" % [b.id, b.type]
+					holder.add_child(m)
+					_geo.add_child(holder)
+					_building_nodes[b.id] = holder
+					continue
 		var root := Node3D.new()
 		root.name = "Building_%d_%s" % [b.id, b.type]
 		_geo.add_child(root)

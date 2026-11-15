@@ -5,6 +5,7 @@ extends Node3D
 ## Drop res://assets/models/citizen.glb in the project and it replaces the procedural body.
 
 const MODEL_PATH := "res://assets/models/citizen.glb"
+const MODELS_JSON := "res://data/models.json"
 const LABEL_TEXT := Color("#eef4ec")
 const LABEL_SELECTED := Color("#8fe3ff")
 
@@ -35,6 +36,7 @@ var selected_building := -1
 var hover_id := -1
 var show_names := true
 var _nodes: Dictionary = {}
+var _models: Dictionary = {}
 var _rigs: Dictionary = {}
 var _fx_state: Dictionary = {}
 var _time := 0.0
@@ -45,8 +47,25 @@ func setup(v: CityView,w: World) -> void:
 	view=v; world=w
 	_nodes.clear()
 	_rigs.clear()
+	_models = _load_models()
 	for c in world.citizen_list:
 		if c.alive: _make_citizen(c)
+
+
+## data/models.json is optional: no file, no entry or no .glb all fall back to procedural.
+func _load_models() -> Dictionary:
+	if not FileAccess.file_exists(MODELS_JSON):
+		return {}
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(MODELS_JSON))
+	return raw as Dictionary if typeof(raw) == TYPE_DICTIONARY else {}
+
+
+func _model_for(kind: String, key: String) -> String:
+	var group: Variant = _models.get(kind)
+	if typeof(group) != TYPE_DICTIONARY:
+		return ""
+	var p := str((group as Dictionary).get(key, ""))
+	return p if p != "" and ResourceLoader.exists(p) else ""
 
 func _material(hex: String) -> StandardMaterial3D:
 	if not _materials.has(hex):
@@ -139,12 +158,13 @@ func _icon_parts(n: Node3D, status: String, col: Color) -> void:
 func _make_citizen_visual(c: Citizen) -> Rig:
 	var rig := Rig.new()
 	rig.name = "Rig"
-	if ResourceLoader.exists(MODEL_PATH):
-		var packed := load(MODEL_PATH) as PackedScene
+	var model_path := _model_for("citizen", "default")
+	if model_path != "":
+		var packed := load(model_path) as PackedScene
 		if packed != null:
-			var model := packed.instantiate() as Node3D
-			if model != null:
-				rig.add_child(model)
+			var loaded_model := packed.instantiate() as Node3D
+			if loaded_model != null:
+				rig.add_child(loaded_model)
 				rig.has_model = true
 				return rig
 	var look:=c.look
