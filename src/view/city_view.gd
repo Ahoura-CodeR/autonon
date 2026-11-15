@@ -24,6 +24,7 @@ var _batch: Dictionary = {}
 var _batching := true
 var _mat_cache: Dictionary = {}
 var _cyl_meshes: Dictionary = {}
+var _ground_batch: Dictionary = {}
 const MODELS_JSON := "res://data/models.json"
 var _models: Dictionary = {}
 
@@ -66,6 +67,7 @@ func setup(w: World) -> void:
 		actors = null
 	_build_ground()
 	_build_road_marks()
+	_flush_ground()
 	_build_buildings()
 	_build_decor()
 	lighting.glass = _glass
@@ -108,14 +110,37 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, material: Material, name 
 	parent.add_child(mi)
 	return mi
 
+## Ground strips and road paint are flat quads that never move, so they share one MultiMesh per
+## material instead of one MeshInstance3D each -- there are ~1.8k of them and each was a draw call.
 func _ground_plane(pos: Vector3, size: Vector2, material: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var mesh := PlaneMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = material
-	mi.position = pos
-	_geo.add_child(mi)
+	var key := material.get_instance_id()
+	if not _ground_batch.has(key):
+		_ground_batch[key] = {"mat": material, "items": []}
+	var items: Array = (_ground_batch[key] as Dictionary)["items"]
+	items.append({"pos": pos, "size": size})
+
+
+func _flush_ground() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	for key in _ground_batch.keys():
+		var entry: Dictionary = _ground_batch[key]
+		var items: Array = entry["items"]
+		if items.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = plane
+		mm.instance_count = items.size()
+		for i in items.size():
+			var it: Dictionary = items[i]
+			var sz: Vector2 = it["size"]
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sz.x, 1.0, sz.y)), it["pos"]))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = entry["mat"]
+		_geo.add_child(mmi)
+	_ground_batch.clear()
 
 func _build_ground() -> void:
 	var ms := world.map_size
