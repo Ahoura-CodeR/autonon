@@ -55,6 +55,7 @@ func _ready() -> void:
 	hud.speed_requested.connect(set_speed)
 	hud.action_requested.connect(_on_action)
 	hud.event_requested.connect(_on_event_requested)
+	hud.level_requested.connect(func(bus: String, v: float): sound.set_level(bus, v))
 	_attach(World.new_game(seed_value))
 	camera.interest_provider = view.interest_points
 	if _args.has("camera"):
@@ -137,6 +138,11 @@ func _load_settings() -> void:
 	post.set_enabled(bool(cf.get_value("view", "post", true)))
 	if bool(cf.get_value("audio", "muted", false)) != sound.muted:
 		sound.toggle_mute()
+	for pair in [["Music", "music"], ["Ambient", "ambient"], ["SFX", "sfx"]]:
+		var lv := float(cf.get_value("audio", str(pair[1]), 1.0))
+		sound.set_level(str(pair[0]), lv)
+		if hud.level_sliders.has(str(pair[0])):
+			(hud.level_sliders[str(pair[0])] as HSlider).set_value_no_signal(lv)
 	if not _args.has("speed"):
 		set_speed(int(cf.get_value("sim", "speed", 1)))
 
@@ -146,6 +152,9 @@ func _save_settings() -> void:
 	cf.set_value("view", "quality", view.lighting.quality)
 	cf.set_value("view", "post", post.enabled)
 	cf.set_value("audio", "muted", sound.muted)
+	cf.set_value("audio", "music", sound.level("Music"))
+	cf.set_value("audio", "ambient", sound.level("Ambient"))
+	cf.set_value("audio", "sfx", sound.level("SFX"))
 	cf.set_value("sim", "speed", speed_index)
 	cf.save(SETTINGS)
 

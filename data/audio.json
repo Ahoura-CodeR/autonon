@@ -1,0 +1,38 @@
+{
+  "_comment": "Optional CC0/CC-BY audio. Every key is independent: delete a line and that channel falls back to the built-in synth. Paths are res:// and must exist for the override to apply. Licences go in docs/ASSETS.md.",
+  "_bus": ["Music", "Ambient", "SFX"],
+  "music": {
+    "day": "res://assets/audio/music_day.ogg",
+    "night": "res://assets/audio/music_night.ogg"
+  },
+  "ambient": {
+    "rain": "res://assets/audio/ambient_rain.ogg",
+    "hum": "res://assets/audio/ambient_city.ogg"
+  },
+  "sfx": {
+    "chime": "res://assets/audio/sfx_chime.wav",
+    "bell": "res://assets/audio/sfx_bell.wav",
+    "coin": "res://assets/audio/sfx_coin.wav",
+    "siren": "res://assets/audio/sfx_siren.wav",
+    "low": "res://assets/audio/sfx_low.wav",
+    "buzz": "res://assets/audio/sfx_buzz.wav",
+    "crash": "res://assets/audio/sfx_crash.wav",
+    "fire": "res://assets/audio/sfx_fire.wav",
+    "fanfare": "res://assets/audio/sfx_fanfare.wav",
+    "lullaby": "res://assets/audio/sfx_lullaby.wav",
+    "bird": "res://assets/audio/sfx_bird.wav",
+    "page": "res://assets/audio/sfx_page.wav",
+    "water": "res://assets/audio/sfx_water.wav",
+    "eat": "res://assets/audio/sfx_eat.wav",
+    "cook": "res://assets/audio/sfx_cook.wav",
+    "coffee": "res://assets/audio/sfx_coffee.wav",
+    "sleep": "res://assets/audio/sfx_sleep.wav",
+    "typing": "res://assets/audio/sfx_typing.wav",
+    "chalk": "res://assets/audio/sfx_chalk.wav",
+    "dice": "res://assets/audio/sfx_dice.wav",
+    "punch": "res://assets/audio/sfx_punch.wav",
+    "mumble": "res://assets/audio/sfx_mumble.wav",
+    "kiss": "res://assets/audio/sfx_kiss.wav",
+    "shout": "res://assets/audio/sfx_shout.wav"
+  }
+}

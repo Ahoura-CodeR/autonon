@@ -5,6 +5,7 @@ extends CanvasLayer
 signal speed_requested(index: int)
 signal action_requested(action: String)
 signal event_requested(type: String)
+signal level_requested(bus: String, value: float)
 
 const SPEED_LABELS := ["II", "1x", "2x", "5x", "10x", "20x"]
 
@@ -29,6 +30,7 @@ var root: Control
 var time_label: Label
 var chips: Dictionary = {}
 var speed_buttons: Array = []
+var level_sliders: Dictionary = {}
 var feed: RichTextLabel
 var news: RichTextLabel
 var _news_lines: Array = []
@@ -175,8 +177,8 @@ func _build_control_bar() -> void:
 	_ctrl_bar = p
 	root.add_child(p)
 	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	p.offset_left = -370
-	p.offset_right = 370
+	p.offset_left = -530
+	p.offset_right = 530
 	p.offset_top = -76
 	p.offset_bottom = -14
 	p.add_theme_stylebox_override("panel", UiTheme.box(Color("#101d22", 0.97), Color("#49675b"), 18, 8, 1))
@@ -207,6 +209,27 @@ func _build_control_bar() -> void:
 		var act: String = pair[1]
 		b2.pressed.connect(func(): action_requested.emit(act))
 		h.add_child(b2)
+	# Three bus sliders: the brief asks for separate music / ambient / sfx levels, and they stay
+	# in sync with the M mute key because both drive the same AudioServer bus.
+	h.add_child(VSeparator.new())
+	var bus_icon := TextureRect.new()
+	bus_icon.texture = _icon("charts", 15)
+	bus_icon.custom_minimum_size = Vector2(15, 15)
+	bus_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bus_icon.modulate = Color("#9ab6a7")
+	h.add_child(bus_icon)
+	for bus_row in [["Music", -14], ["Ambient", -14], ["SFX", -10]]:
+		var bname := str(bus_row[0])
+		var s := HSlider.new()
+		s.min_value = 0.0
+		s.max_value = 1.0
+		s.step = 0.05
+		s.value = 1.0
+		s.custom_minimum_size = Vector2(46, 20)
+		s.tooltip_text = "%s volume" % bname
+		s.value_changed.connect(func(v: float): level_requested.emit(bname, v))
+		h.add_child(s)
+		level_sliders[bname] = s
 
 
 func _build_feed() -> void:

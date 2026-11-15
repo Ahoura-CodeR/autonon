@@ -1,9 +1,12 @@
 class_name SoundSystem
 extends Node
 ## Phase F: all audio is synthesised at start-up (sine/noise PCM), so there are no external files or licences.
-## Buses: Master > Music / Ambient / SFX. M mutes. Reads activity state without changing the sim.
+## Buses: Master > Music / Ambient / SFX. Optional CC0 files in assets/audio/ override the synth per
+## channel -- see data/audio.json and docs/ASSETS.md; a missing file is silent, never an error. M mutes.
+## Reads activity state without changing the sim.
 
 const RATE := 16000
+const AUDIO_JSON := "res://data/audio.json"
 var world: World
 var _music: Array[AudioStreamPlayer] = []     # [day, night]
 var _rain: AudioStreamPlayer
@@ -13,6 +16,10 @@ var _pool: Array[AudioStreamPlayer] = []
 var _bird_timer := 3.0
 var _activity_timer := 0.0
 var muted := false
+var _levels := {"music": 1.0, "ambient": 1.0, "sfx": 1.0}
+var _custom: Dictionary = {}
+var _custom_used := 0
+var _last_warned: Dictionary = {}
 
 
 func _ready() -> void:
@@ -24,6 +31,7 @@ func _ready() -> void:
 			AudioServer.set_bus_send(i, "Master")
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), -10.0)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Ambient"), -14.0)
+	_custom = _load_audio_map()
 	_music = [_loop_player(_make_music(false), "Music"), _loop_player(_make_music(true), "Music")]
 	_rain = _loop_player(_make_noise(2.0, 0.35), "Ambient")
 	_hum = _loop_player(_make_noise(2.0, 0.04), "Ambient")
@@ -51,6 +59,7 @@ func _ready() -> void:
 	_sfx["shop"] = _sfx["coin"]
 	_sfx["cash"] = _sfx["coin"]
 	_sfx["music"] = _sfx["chime"]
+	_apply_custom_audio()
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -70,6 +79,104 @@ func toggle_mute() -> bool:
 	muted = not muted
 	AudioServer.set_bus_mute(0, muted)
 	return muted
+
+
+## Per-bus volume 0..1 from the HUD sliders. Music and Ambient are pre-attenuated on their buses,
+## so this scales relative to that rather than replacing it.
+func set_level(bus: String, v: float) -> void:
+	var key := bus.to_lower()
+	if not _levels.has(key):
+		return
+	_levels[key] = clampf(v, 0.0, 1.0)
+	var idx := AudioServer.get_bus_index(bus)
+	if idx < 0:
+		return
+	var base_db := {"Music": -10.0, "Ambient": -14.0, "SFX": 0.0}.get(bus, 0.0) as float
+	AudioServer.set_bus_volume_db(idx, base_db + linear_to_db(maxf(_levels[key], 0.0001)))
+
+
+func level(bus: String) -> float:
+	return float(_levels.get(bus.to_lower(), 1.0))
+
+
+## Which channels actually got a real file, for the status line and the tests.
+func custom_channels() -> int:
+	return _custom_used
+
+
+func _load_audio_map() -> Dictionary:
+	if not FileAccess.file_exists(AUDIO_JSON):
+		return {}
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(AUDIO_JSON))
+	return raw as Dictionary if typeof(raw) == TYPE_DICTIONARY else {}
+
+
+## Each entry in data/audio.json is optional and independent: music.day, music.night, ambient.rain,
+## ambient.hum, sfx.<name>. A path that does not exist is skipped so the synth stays in charge.
+##
+## Loading goes through AudioStream*.load_from_file instead of load(): a raw audio file has no
+## .import sidecar until the editor has run, so load() would silently return null in a fresh
+## checkout while load_from_file reads the bytes directly.
+func _apply_custom_audio() -> void:
+	if _custom.is_empty():
+		return
+	var music: Variant = _custom.get("music")
+	if typeof(music) == TYPE_DICTIONARY:
+		for i in 2:
+			var key := "night" if i == 1 else "day"
+			var s0 := _read_audio(str((music as Dictionary).get(key, "")))
+			if s0 != null:
+				_music[i].stream = _looped(s0)
+				_music[i].play()
+				_custom_used += 1
+	var amb: Variant = _custom.get("ambient")
+	if typeof(amb) == TYPE_DICTIONARY:
+		for pair in [["rain", _rain], ["hum", _hum]]:
+			var s2 := _read_audio(str((amb as Dictionary).get(str(pair[0]), "")))
+			if s2 != null:
+				(pair[1] as AudioStreamPlayer).stream = _looped(s2)
+				(pair[1] as AudioStreamPlayer).play()
+				_custom_used += 1
+	var sfx: Variant = _custom.get("sfx")
+	if typeof(sfx) == TYPE_DICTIONARY:
+		for nm in (sfx as Dictionary).keys():
+			var s3 := _read_audio(str((sfx as Dictionary)[nm]))
+			if s3 != null:
+				_sfx[str(nm)] = s3
+				_custom_used += 1
+
+
+## Reads .ogg, .wav or .mp3 straight from disk with no import step. "" and missing files give null.
+static func _read_audio(path: String) -> AudioStream:
+	if path == "" or not FileAccess.file_exists(path):
+		return null
+	var ext := path.get_extension().to_lower()
+	match ext:
+		"ogg":
+			return AudioStreamOggVorbis.load_from_file(path)
+		"wav":
+			return AudioStreamWAV.load_from_file(path)
+		"mp3":
+			return AudioStreamMP3.load_from_file(path)
+	return null
+
+
+## A music or ambient file must loop; OGG carries its own loop flag, but a WAV read from disk
+## defaults to one-shot, so set the loop range when the stream supports it.
+static func _looped(stream: AudioStream) -> AudioStream:
+	var ogg := stream as AudioStreamOggVorbis
+	if ogg != null:
+		ogg.loop = true
+		return ogg
+	var wav := stream as AudioStreamWAV
+	if wav != null:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = wav.data.size() / 2
+	var mp3 := stream as AudioStreamMP3
+	if mp3 != null:
+		mp3.loop = true
+	return stream
 
 
 func play(name: String) -> void:
