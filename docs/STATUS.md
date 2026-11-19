@@ -17,7 +17,7 @@ godot --headless --path . -s res://tools/probe_economy.gd -- --days=30 --seeds=1
 
 ## نکته‌های فنی
 - ۲۲ فایل در `git status` فقط تفاوت پایان خط (CRLF) دارند؛ `git diff --ignore-cr-at-eol` خالی است. کامیتشان نکن.
-- فایل‌های CRLF: `economy.gd`, `docs/KNOWN_ISSUES.md`, چند فایل دیگر. پایان خط را عوض نکن.
+- در ریپو همهٔ فایل‌ها LF ذخیره‌اند؛ روی ویندوز checkout با CRLF می‌شوند. پایان خط را در کامیت عوض نکن (`git diff --stat` باید فقط خط‌های واقعاً تغییرکرده را نشان بدهد).
 
 ## مانده
 - گام ۴: فارسی‌سازی لایهٔ نمایش (`src/ui/fa.gd`).
