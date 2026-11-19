@@ -298,6 +298,7 @@ func _daily() -> void:
 	_process_justice_cases()
 	counts = {}
 	Economy.service_grants(self)
+	Economy.unlock_stalled(self)
 	Economy.daily_business(self)
 	Economy.daily_citizens(self)
 	Social.daily(self)

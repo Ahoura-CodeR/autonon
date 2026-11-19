@@ -257,6 +257,34 @@ static func public_works(w: World) -> void:
 	shop.take_stock("goods", cost / (w.ec("export_goods_price") * 1.2))
 
 
+## Anti-deadlock for shops: a producer/seller with no staff and no cash can neither hire nor buy
+## stock, so it stays shut for good. The town hall lends it one day of one worker's pay, as a
+## wage_debt that is repaid out of later profit (see daily_business). The loan is a transfer, never
+## new money, only issued while the hall can spare it, and logged, so a city whose treasury is also
+## empty still locks up for real. Set economy.lock_loan_share to 0 to switch it off.
+static func unlock_stalled(w: World) -> void:
+	var share := w.ec("lock_loan_share")
+	var hall := w.first_of_type("townhall")
+	if share <= 0.0 or hall == null:
+		return
+	for b in w.building_list:
+		if b == hall or b.job_cap <= 0 or not (b.type in ["market", "cafe", "farm", "workshop"]):
+			continue
+		if not b.employees.is_empty() or b.wage_debt > 0.0 or b.strike_active(w.tick):
+			continue
+		var one_day := b.wage_rate * 8.0
+		if b.cash >= one_day * 0.4:
+			continue
+		var loan := one_day * share
+		if hall.cash < loan + w.ec("lock_loan_hall_reserve"):
+			continue
+		hall.cash -= loan
+		b.cash += loan
+		b.wage_debt += loan
+		w.count("lock_loans")
+		w.log_event("economic_event", -1, "lock_loan", "business_deadlock", {"employer": b.name, "amount": snappedf(loan, 0.1)}, "warn")
+
+
 static func daily_business(w: World) -> void:
 	var wmin := w.ec("wage_floor")
 	var wmax := w.ec("wage_cap")
