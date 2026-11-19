@@ -155,7 +155,11 @@ static func eligible(w: World, c: Citizen, def: Dictionary) -> bool:
 	if (id in LOVE) and partner_of(c, w, 25.0) == null:
 		return false
 	if str(def["cls"]) == "crime":
-		if int(w.counts.get("crimes", 0)) + _active_crimes(w) >= int(w.sm("max_crimes_per_day")):
+		var budget := int(w.drama("max_daily_crimes", w.sm("max_crimes_per_day")))
+		if int(w.counts.get("crimes", 0)) + _active_crimes(w) >= budget:
+			return false
+		var rarity := float(def.get("rarity", 1.0))
+		if rarity < 1.0 and w.rng.randf() >= clampf(rarity * w.drama("crime_mult", 1.0), 0.0, 1.0):
 			return false
 		var pressure := c.money < 40.0 or c.hunger < 30.0 or c.mood_v < 45.0
 		if not pressure and c.t("violence") < 0.5:
@@ -315,15 +319,45 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 		"steam": c.emote = {"kind": "eat", "until": w.tick + 10}
 	if cls == "crime":
 		c.cool["act_" + str(def["id"])] = w.tick + 720
-		w.count("crimes")
+		var crime_id := str(def["id"])
 		var victim := _nearby_partner(c, w, bid)
-		Society.arrest(w, c, str(def["id"]), 0.6 if victim != null else 0.2)
-		if victim != null:
+		w.count("crimes")
+		match crime_id:
+			"murder":
+				var death_cap := int(w.drama("max_daily_deaths", 1))
+				var died := victim != null and int(w.counts.get("drama_deaths", 0)) < death_cap and w.rng.randf() < w.drama("murder_mortality", 0.12)
+				if died:
+					victim.die(w, "murdered_non_graphic")
+					w.count("drama_deaths")
+					w.log_event("justice_event", c.id, "investigation_started", "murder_witnessed", {"victim": victim.name}, "critical")
+					w.log_event("family_event", victim.id, "funeral", "murder_investigation", {"suspect": c.name}, "warn")
+				else:
+					Society.register_crime(w, c, crime_id, victim, reason)
+			"arson":
+				var loss := w.drama("arson_loss", 0.04)
+				if bid >= 0 and w.buildings.has(bid):
+					var target: Building = w.buildings[bid]
+					target.cash *= 1.0 - loss
+					for stock_key in target.stock:
+						target.stock[stock_key] = float(target.stock[stock_key]) * (1.0 - loss)
+				w.log_event("world_event", c.id, "building_fire", "arson_limited_damage", {"place": place, "loss": loss}, "warn")
+				Society.register_crime(w, c, crime_id, victim, reason)
+			"bribe":
+				var failed_bribe := w.rng.randf() >= w.drama("bribe_success", 0.18)
+				w.log_event("justice_event", c.id, "bribe_attempt", "failed_corruption" if failed_bribe else "corruption_succeeded", {"target": "official", "place": place}, "warn" if failed_bribe else "critical")
+				if failed_bribe:
+					Society.register_crime(w, c, crime_id, victim, reason)
+				else:
+					c.add_memory(w.tick, "bribe_success", -1, bid, -0.2, 0.4, w.mem_cap())
+			_:
+				Society.register_crime(w, c, crime_id, victim, reason)
+		if crime_id in ["pickpocket", "scam"] and victim != null:
 			var rv: Dictionary = victim.relation(c.id)
 			rv["cf"] = minf(100.0, float(rv["cf"]) + 12.0)
 			rv["tr"] = clampf(float(rv["tr"]) - 10.0, -100.0, 100.0)
 			victim.add_memory(w.tick, "was_harmed", c.id, bid, -0.9, 0.8, w.mem_cap())
 			c.add_memory(w.tick, "hurt_someone", victim.id, bid, -0.3, 0.5, w.mem_cap())
+
 	if str(def["id"]) in LOVE:
 		for lid in LOVE:
 			c.cool["act_" + lid] = w.tick + 420

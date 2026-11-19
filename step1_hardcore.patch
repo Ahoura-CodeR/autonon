@@ -1,0 +1,332 @@
+diff --git a/data/config.json b/data/config.json
+index 3193114..d119cf8 100644
+--- a/data/config.json
++++ b/data/config.json
+@@ -18,6 +18,11 @@
+       "balanced": {
+         "crime_mult": 1.0, "conflict_mult": 1.0, "event_mult": 1.0
+       },
++      "hardcore": {
++        "max_daily_crimes": 9999, "max_daily_deaths": 9999, "max_deaths_per_day": 9999,
++        "min_population": 0, "compensatory_migration": 0, "drama_pulse": 0,
++        "crime_mult": 1.0, "conflict_mult": 1.0, "event_mult": 1.0
++      },
+       "chaos": {
+         "max_daily_crimes": 4, "max_daily_deaths": 2, "murder_mortality": 0.25,
+         "crime_mult": 2.2, "conflict_mult": 1.6, "event_mult": 1.6,
+diff --git a/record.cmd b/record.cmd
+index fff1136..22e6abc 100644
+--- a/record.cmd
++++ b/record.cmd
+@@ -2,7 +2,7 @@
+ REM ---------------------------------------------------------------------------
+ REM  CIVITAS - offline capture with Godot Movie Maker
+ REM
+-REM  record.cmd [mode] [seed] [camera] [speed] [seconds]
++REM  record.cmd [mode] [seed] [camera] [speed] [seconds] [profile]
+ REM    mode    h = 1920x1080 60fps (YouTube)      [default]
+ REM            v = 1080x1920 60fps (Shorts/Reels)
+ REM            p = 1280x720  30fps (quick preview)
+@@ -10,11 +10,13 @@ REM    seed    simulation seed, same seed = same city      [default 1337]
+ REM    camera  0 free, 1 follow, 2 orbit, 3 director       [default 3]
+ REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
+ REM    seconds clip length in seconds, 0 = until you quit  [default 60]
++REM    profile calm / balanced / chaos / hardcore (real collapse) [default balanced]
+ REM
+ REM  Examples:
+ REM    record.cmd                       REM 60s 1080p, director camera, seed 1337
+ REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
+ REM    record.cmd v 7 1 2 30            REM vertical short, follows a citizen
++REM    record.cmd h 7 3 3 120 hardcore  REM collapse run: no death caps, no migration
+ REM ---------------------------------------------------------------------------
+ setlocal enabledelayedexpansion
+ 
+@@ -32,6 +34,9 @@ if "%SPEED%"=="" set SPEED=2
+ set SECS=%5
+ if "%SECS%"=="" set SECS=60
+ 
++set PROFILE=%6
++if "%PROFILE%"=="" set PROFILE=balanced
++
+ set RES=1920x1080
+ set FPS=60
+ if /I "%MODE%"=="v" (
+@@ -55,9 +60,9 @@ if not "%SECS%"=="0" (
+   set QUITARG=--quit-after !FRAMES!
+ )
+ 
+-echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%
++echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
+ echo Output: %OUTFILE%
+-%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED%
++%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE%
+ 
+ echo.
+ echo Done. File: %OUTFILE%
+diff --git a/src/main.gd b/src/main.gd
+index 9de96cc..1ece235 100644
+--- a/src/main.gd
++++ b/src/main.gd
+@@ -21,6 +21,7 @@ var accum: float = 0.0
+ var clock := 0.0
+ var seed_value: int = DEFAULT_SEED
+ var _args: Dictionary = {}
++var profile: String = ""                # drama profile from --profile=, "" keeps the config default
+ 
+ 
+ ## Command-line options after `--`, used for unattended capture:
+@@ -56,7 +57,8 @@ func _ready() -> void:
+ 	hud.action_requested.connect(_on_action)
+ 	hud.event_requested.connect(_on_event_requested)
+ 	hud.level_requested.connect(func(bus: String, v: float): sound.set_level(bus, v))
+-	_attach(World.new_game(seed_value))
++	profile = str(_args.get("profile", ""))
++	_attach(_new_world(seed_value))
+ 	camera.interest_provider = view.interest_points
+ 	if _args.has("camera"):
+ 		print("camera mode: ", camera.set_mode(int(_args["camera"])))
+@@ -76,6 +78,21 @@ func _ready() -> void:
+ 	hud.toast("Seed %d - C camera, G city hall panel, H hides UI, click a citizen" % seed_value)
+ 
+ 
++func _new_world(s: int) -> World:
++	var w := World.new_game(s)
++	_apply_profile(w)
++	return w
++
++
++## --profile=hardcore (or calm / balanced / chaos). A name that does not exist is refused loudly.
++func _apply_profile(w: World) -> void:
++	if profile == "":
++		return
++	if not w.set_profile(profile):
++		push_warning("Unknown --profile=%s, keeping %s" % [profile, str(w.cfg.get("drama", {}).get("profile", "balanced"))])
++		profile = ""
++
++
+ func _attach(w: World) -> void:
+ 	if world != null:
+ 		world.eventlog.close()
+@@ -100,6 +117,8 @@ func _attach(w: World) -> void:
+ 
+ ## Story director hook: cut the camera to big events and log them with the footage clock for editing.
+ func _on_story_event(e: Dictionary) -> void:
++	if str(e.get("action", "")) == "city_empty":
++		hud.toast("شهر خالی شد", UiTheme.BAD)
+ 	var sc := Director.score(e)
+ 	if sc < 5:
+ 		return
+@@ -354,11 +373,12 @@ func _on_action(action: String) -> void:
+ 			if w == null:
+ 				hud.toast("No valid save found", UiTheme.BAD)
+ 			else:
++				_apply_profile(w)
+ 				_attach(w)
+ 				hud.toast("Save loaded (day %d)" % w.day(), UiTheme.GOOD)
+ 		"new":
+ 			seed_value = int(Time.get_ticks_msec())
+-			_attach(World.new_game(seed_value))
++			_attach(_new_world(seed_value))
+ 			hud.toast("New city, seed %d" % seed_value)
+ 		"export_report":
+ 			DirAccess.make_dir_recursive_absolute("user://reports")
+diff --git a/src/sim/citizen.gd b/src/sim/citizen.gd
+index c419290..80a2bc7 100644
+--- a/src/sim/citizen.gd
++++ b/src/sim/citizen.gd
+@@ -185,7 +185,7 @@ func update_needs(w: World) -> void:
+ 	if illness > 0.0:
+ 		health -= 0.012 * illness
+ 	if health <= 0.0:
+-		if int(w.counts.get("deaths", 0)) < int(w.sm("max_deaths_per_day")):
++		if int(w.counts.get("deaths", 0)) < w.death_cap():
+ 			die(w)
+ 		else:
+ 			health = 5.0        # pressure valve: the city can only lose so many people per day
+diff --git a/src/sim/demography.gd b/src/sim/demography.gd
+index 9aa8409..78228e1 100644
+--- a/src/sim/demography.gd
++++ b/src/sim/demography.gd
+@@ -13,10 +13,13 @@ static func alive_count(w: World) -> int:
+ 
+ static func daily(w: World) -> void:
+ 	var pop := alive_count(w)
+-	var floor_n := int(w.sm("min_population"))
+-	if pop < floor_n:
++	var floor_n := w.min_pop()
++	if pop < floor_n and w.valve("compensatory_migration"):
+ 		for i in mini(3, floor_n - pop):
+ 			spawn_newcomer(w)
++	if pop == 0 and int(w.totals.get("city_empty", 0)) == 0:
++		w.totals["city_empty"] = w.day()
++		w.log_event("demography_event", -1, "city_empty", "no_survivors", {"day": w.day()}, "critical")
+ 	var drama := int(w.counts.get("drama_points", 0))
+ 	var quiet := 0 if drama >= 2 else int(w.pace.get("quiet_days", 0)) + 1
+ 	var chaos := int(w.pace.get("chaos_days", 0)) + 1 if drama >= 10 else 0
+diff --git a/src/sim/society.gd b/src/sim/society.gd
+index ee23630..904b9ea 100644
+--- a/src/sim/society.gd
++++ b/src/sim/society.gd
+@@ -360,7 +360,7 @@ static func conduct_election(w: World) -> void:
+ 
+ ## Natural death keeps the life cycle going; capped per day by the same anti-collapse limit as other deaths.
+ static func _old_age(w: World) -> void:
+-	if int(w.counts.get("deaths", 0)) >= int(w.sm("max_deaths_per_day")):
++	if int(w.counts.get("deaths", 0)) >= w.death_cap():
+ 		return
+ 	for c in w.citizen_list:
+ 		if c.alive and c.age >= 70 and w.rng.randf() < 0.03:
+diff --git a/src/sim/world.gd b/src/sim/world.gd
+index be8bfc3..dc28b2a 100644
+--- a/src/sim/world.gd
++++ b/src/sim/world.gd
+@@ -96,6 +96,30 @@ func drama(key: String, fallback: float = 0.0) -> float:
+ 	return float(d.get(key, fallback))
+ 
+ 
++## Safety valves are the things that keep a city alive artificially: daily death cap, compensating
++## migration and the drama pulse. The hardcore profile switches them off so collapse is possible.
++func death_cap() -> int:
++	return int(drama("max_deaths_per_day", sm("max_deaths_per_day")))
++
++
++func min_pop() -> int:
++	return int(drama("min_population", sm("min_population")))
++
++
++func valve(key: String) -> bool:
++	return drama(key, 1.0) > 0.5
++
++
++## Switch the active drama profile; unknown names are refused so a typo cannot silently run balanced.
++func set_profile(name: String) -> bool:
++	var d: Dictionary = cfg.get("drama", {})
++	if not (d.get("profiles", {}) as Dictionary).has(name):
++		return false
++	d["profile"] = name
++	cfg["drama"] = d
++	return true
++
++
+ func has_case(citizen_id: int) -> bool:
+ 	for raw in justice_cases:
+ 		if int((raw as Dictionary).get("suspect", -1)) == citizen_id:
+diff --git a/src/sim/world_events.gd b/src/sim/world_events.gd
+index 447762a..4a1823c 100644
+--- a/src/sim/world_events.gd
++++ b/src/sim/world_events.gd
+@@ -66,10 +66,11 @@ static func daily(w: World) -> void:
+ 	if not bool(w.cfg["sim"]["random_events"]):
+ 		return
+ 	var chance := float(w.cfg["sim"]["random_event_chance"])
+-	if int(w.pace.get("quiet_days", 0)) >= int(w.sm("drama_quiet_days")):
+-		chance *= 1.8                 # nothing happened for a while: nudge the city
+-	if int(w.pace.get("chaos_days", 0)) >= 2:
+-		chance *= 0.5                 # too much chaos: let people breathe
++	if w.valve("drama_pulse"):
++		if int(w.pace.get("quiet_days", 0)) >= int(w.sm("drama_quiet_days")):
++			chance *= 1.8                 # nothing happened for a while: nudge the city
++		if int(w.pace.get("chaos_days", 0)) >= 2:
++			chance *= 0.5                 # too much chaos: let people breathe
+ 	chance *= w.drama("event_mult", 1.0)
+ 	if w.rng.randf() < chance:
+ 		var keys: Array = w.cfg["events"].keys()
+diff --git a/tests/test_hardcore.gd b/tests/test_hardcore.gd
+new file mode 100644
+index 0000000..b086ece
+--- /dev/null
++++ b/tests/test_hardcore.gd
+@@ -0,0 +1,93 @@
++extends SceneTree
++## Run: godot --headless --path . -s res://tests/test_hardcore.gd
++## Hardcore profile: no safety valves, so a famine can really empty the city.
++## Prints the collapse timeline: first death, half population, zero population (or "survived").
++
++const SEED := 7
++const DAYS := 40
++
++var checks := 0
++var failures := 0
++
++
++func check(ok: bool, label: String) -> void:
++	checks += 1
++	if not ok:
++		failures += 1
++	print("  %s  %s" % ["PASS" if ok else "FAIL", label])
++
++
++func _famine_run(profile: String) -> Dictionary:
++	var w := World.new_game(SEED)
++	w.cfg["sim"]["random_events"] = false      # the famine is the only external shock
++	w.set_profile(profile)
++	w.trigger_event("food_shortage", float(DAYS))
++	var start := Demography.alive_count(w)
++	var first_death := -1
++	var half := -1
++	var zero := -1
++	var max_daily_deaths := 0
++	var prev_deaths := 0
++	for d in range(1, DAYS + 1):
++		w.run_ticks(World.TICKS_PER_DAY)
++		var deaths := int(w.totals.get("deaths", 0))
++		max_daily_deaths = maxi(max_daily_deaths, deaths - prev_deaths)
++		prev_deaths = deaths
++		var alive := Demography.alive_count(w)
++		if first_death < 0 and deaths > 0:
++			first_death = d
++		if half < 0 and alive * 2 <= start:
++			half = d
++		if zero < 0 and alive == 0:
++			zero = d
++	return {"w": w, "start": start, "first_death": first_death, "half": half, "zero": zero,
++		"max_daily_deaths": max_daily_deaths, "end": Demography.alive_count(w)}
++
++
++func _init() -> void:
++	# knobs resolve per profile
++	var b := World.new_game(SEED)
++	check(b.death_cap() == 2 and b.min_pop() == 12, "balanced keeps death cap 2 and min_population 12")
++	check(b.valve("compensatory_migration") and b.valve("drama_pulse"), "balanced keeps migration and drama pulse")
++	check(not b.set_profile("no_such_profile"), "unknown profile is refused")
++	check(b.set_profile("hardcore"), "hardcore profile exists")
++	check(b.death_cap() >= 9999 and b.min_pop() == 0, "hardcore: no death cap, min_population 0")
++	check(not b.valve("compensatory_migration") and not b.valve("drama_pulse"), "hardcore: no migration, no drama pulse")
++	check(int(b.drama("max_daily_crimes", 0)) >= 9999, "hardcore: no crime cap")
++
++	# 40-day famine, same seed, both profiles
++	var hc := _famine_run("hardcore")
++	print("  hardcore  start %d  first_death day %s  half day %s  zero day %s  end alive %d" % [
++		hc["start"], str(hc["first_death"]) if hc["first_death"] >= 0 else "none",
++		str(hc["half"]) if hc["half"] >= 0 else "none",
++		str(hc["zero"]) if hc["zero"] >= 0 else "survived", hc["end"]])
++	var hw: World = hc["w"]
++	check(int(hw.totals.get("migrants", 0)) == 0, "hardcore: no compensating migrants")
++	var bal := _famine_run("balanced")
++	print("  balanced  start %d  first_death day %s  half day %s  zero day %s  end alive %d  max deaths/day %d" % [
++		bal["start"], str(bal["first_death"]) if bal["first_death"] >= 0 else "none",
++		str(bal["half"]) if bal["half"] >= 0 else "none",
++		str(bal["zero"]) if bal["zero"] >= 0 else "survived", bal["end"], bal["max_daily_deaths"]])
++	check(int(bal["end"]) >= 1, "balanced: the city is still populated after the famine")
++	check(int(hc["end"]) <= int(bal["end"]), "hardcore ends no better off than balanced")
++
++	# a dead city must not crash the sim, and says so once
++	var e := World.new_game(SEED)
++	e.cfg["sim"]["random_events"] = false
++	e.set_profile("hardcore")
++	for c in e.citizen_list:
++		c.die(e, "test")
++	check(Demography.alive_count(e) == 0, "everyone is dead")
++	e.run_ticks(World.TICKS_PER_DAY * 3)
++	check(Demography.alive_count(e) == 0, "empty city stays empty (no migration)")
++	var empties := 0
++	for entry in e.eventlog.entries:
++		if str((entry as Dictionary).get("action", "")) == "city_empty":
++			empties += 1
++	check(empties == 1, "'city_empty' logged exactly once")
++	check(int(e.totals.get("city_empty", 0)) > 0, "city_empty day survives in totals (save/load)")
++	var m := Report.metrics(e)
++	check(int(m["pop"]) == 0, "report metrics work with zero population")
++
++	print("== %d checks, %d failed ==" % [checks, failures])
++	quit(1 if failures > 0 else 0)

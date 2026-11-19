@@ -1,4 +1,39 @@
 {
+  "drama": {
+    "max_daily_crimes": 2,
+    "max_daily_deaths": 1,
+    "arrest_base_chance": 0.12,
+    "arrest_witness_bonus": 0.32,
+    "murder_mortality": 0.12,
+    "arson_loss": 0.04,
+    "bribe_success": 0.18,
+    "trial_days": 1,
+    "profile": "balanced",
+    "profiles": {
+      "calm": {
+        "max_daily_crimes": 1, "max_daily_deaths": 0, "murder_mortality": 0.0,
+        "crime_mult": 0.4, "conflict_mult": 0.6, "event_mult": 0.6,
+        "arrest_base_chance": 0.2, "bribe_success": 0.1
+      },
+      "balanced": {
+        "crime_mult": 1.0, "conflict_mult": 1.0, "event_mult": 1.0
+      },
+      "hardcore": {
+        "max_daily_crimes": 9999, "max_daily_deaths": 9999, "max_deaths_per_day": 9999,
+        "min_population": 0, "compensatory_migration": 0, "drama_pulse": 0,
+        "crime_mult": 1.0, "conflict_mult": 1.0, "event_mult": 1.0
+      },
+      "chaos": {
+        "max_daily_crimes": 4, "max_daily_deaths": 2, "murder_mortality": 0.25,
+        "crime_mult": 2.2, "conflict_mult": 1.6, "event_mult": 1.6,
+        "arrest_base_chance": 0.08, "bribe_success": 0.3, "arson_loss": 0.08
+      }
+    },
+    "scam": { "daily_cap": 1, "reason": "financial_fraud" },
+    "arson": { "daily_cap": 1, "loss": 0.04, "reason": "property_damage" },
+    "murder": { "daily_cap": 1, "mortality": 0.12, "reason": "violent_dispute" },
+    "bribe": { "daily_cap": 1, "success": 0.18, "reason": "official_corruption" }
+  },
   "sim": {
     "seconds_per_tick": 0.3,
     "start_minute": 360,
@@ -762,6 +797,29 @@
       "door": [
         58,
         36
+      ]
+    },
+    {
+      "type": "police",
+      "job_title": "police",
+      "job_cap": 2,
+      "shift": [
+        0,
+        24
+      ],
+      "wage": 5.0,
+      "cash": 80,
+      "overhead": 0,
+      "name": "Northgate Watch",
+      "zone": [
+        18,
+        7,
+        3,
+        4
+      ],
+      "door": [
+        19,
+        11
       ]
     }
   ],

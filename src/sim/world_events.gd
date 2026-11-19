@@ -66,10 +66,12 @@ static func daily(w: World) -> void:
 	if not bool(w.cfg["sim"]["random_events"]):
 		return
 	var chance := float(w.cfg["sim"]["random_event_chance"])
-	if int(w.pace.get("quiet_days", 0)) >= int(w.sm("drama_quiet_days")):
-		chance *= 1.8                 # nothing happened for a while: nudge the city
-	if int(w.pace.get("chaos_days", 0)) >= 2:
-		chance *= 0.5                 # too much chaos: let people breathe
+	if w.valve("drama_pulse"):
+		if int(w.pace.get("quiet_days", 0)) >= int(w.sm("drama_quiet_days")):
+			chance *= 1.8                 # nothing happened for a while: nudge the city
+		if int(w.pace.get("chaos_days", 0)) >= 2:
+			chance *= 0.5                 # too much chaos: let people breathe
+	chance *= w.drama("event_mult", 1.0)
 	if w.rng.randf() < chance:
 		var keys: Array = w.cfg["events"].keys()
 		keys.sort()

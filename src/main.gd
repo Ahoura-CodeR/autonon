@@ -21,6 +21,7 @@ var accum: float = 0.0
 var clock := 0.0
 var seed_value: int = DEFAULT_SEED
 var _args: Dictionary = {}
+var profile: String = ""                # drama profile from --profile=, "" keeps the config default
 
 
 ## Command-line options after `--`, used for unattended capture:
@@ -56,7 +57,8 @@ func _ready() -> void:
 	hud.action_requested.connect(_on_action)
 	hud.event_requested.connect(_on_event_requested)
 	hud.level_requested.connect(func(bus: String, v: float): sound.set_level(bus, v))
-	_attach(World.new_game(seed_value))
+	profile = str(_args.get("profile", ""))
+	_attach(_new_world(seed_value))
 	camera.interest_provider = view.interest_points
 	if _args.has("camera"):
 		print("camera mode: ", camera.set_mode(int(_args["camera"])))
@@ -74,6 +76,21 @@ func _ready() -> void:
 	_load_settings()
 	print("seed: ", seed_value)
 	hud.toast("Seed %d - C camera, G city hall panel, H hides UI, click a citizen" % seed_value)
+
+
+func _new_world(s: int) -> World:
+	var w := World.new_game(s)
+	_apply_profile(w)
+	return w
+
+
+## --profile=hardcore (or calm / balanced / chaos). A name that does not exist is refused loudly.
+func _apply_profile(w: World) -> void:
+	if profile == "":
+		return
+	if not w.set_profile(profile):
+		push_warning("Unknown --profile=%s, keeping %s" % [profile, str(w.cfg.get("drama", {}).get("profile", "balanced"))])
+		profile = ""
 
 
 func _attach(w: World) -> void:
@@ -100,6 +117,8 @@ func _attach(w: World) -> void:
 
 ## Story director hook: cut the camera to big events and log them with the footage clock for editing.
 func _on_story_event(e: Dictionary) -> void:
+	if str(e.get("action", "")) == "city_empty":
+		hud.toast("شهر خالی شد", UiTheme.BAD)
 	var sc := Director.score(e)
 	if sc < 5:
 		return
@@ -133,8 +152,11 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) != OK:
 		return
-	if (cf.get_value("view", "quality", 0) as int) != view.lighting.quality:
-		view.lighting.cycle_quality()
+	var saved_quality := int(cf.get_value("view", "quality", CityLighting.QUALITY_HIGH))
+	# Settings created before the three-tier profile used 1 for High (0=Low).
+	if int(cf.get_value("view", "quality_version", 1)) < 2:
+		saved_quality = CityLighting.QUALITY_HIGH if saved_quality == 1 else CityLighting.QUALITY_LOW
+	view.lighting.set_quality(saved_quality)
 	post.set_enabled(bool(cf.get_value("view", "post", true)))
 	if bool(cf.get_value("audio", "muted", false)) != sound.muted:
 		sound.toggle_mute()
@@ -150,6 +172,7 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("view", "quality", view.lighting.quality)
+	cf.set_value("view", "quality_version", 2)
 	cf.set_value("view", "post", post.enabled)
 	cf.set_value("audio", "muted", sound.muted)
 	cf.set_value("audio", "music", sound.level("Music"))
@@ -282,7 +305,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				view.actors.show_names = not view.actors.show_names
 			KEY_Q:
 				view.lighting.cycle_quality()
-				hud.toast("Quality: %s" % ("High" if view.lighting.quality == CityLighting.QUALITY_HIGH else "Low"))
+				hud.toast("Visual quality: %s" % view.lighting.quality_name())
+				_save_settings()
 			KEY_F:
 				_toggle_follow()
 			KEY_C:
@@ -349,11 +373,12 @@ func _on_action(action: String) -> void:
 			if w == null:
 				hud.toast("No valid save found", UiTheme.BAD)
 			else:
+				_apply_profile(w)
 				_attach(w)
 				hud.toast("Save loaded (day %d)" % w.day(), UiTheme.GOOD)
 		"new":
 			seed_value = int(Time.get_ticks_msec())
-			_attach(World.new_game(seed_value))
+			_attach(_new_world(seed_value))
 			hud.toast("New city, seed %d" % seed_value)
 		"export_report":
 			DirAccess.make_dir_recursive_absolute("user://reports")

@@ -22,22 +22,72 @@ static func wealth_class(c: Citizen) -> String:
 	return "poor" if c.money < 40.0 else "middle"
 
 
-## Police + court in one step: the culprit is fined, sentenced and moved inside the prison.
-static func arrest(w: World, c: Citizen, crime: String, caught_p: float) -> void:
+static func register_crime(w: World, c: Citizen, crime: String, victim: Citizen, reason: String) -> void:
+	var police_present := 0
+	for officer in w.citizen_list:
+		if officer.alive and officer.occupation == "police" and not jailed(officer, w):
+			police_present += 1
+	var witness := victim != null
+	var chance := w.drama("arrest_base_chance", 0.12)
+	if witness:
+		chance += w.drama("arrest_witness_bonus", 0.32)
+	chance = clampf(chance + float(police_present) * 0.08, 0.0, 0.9)
+	w.log_event("justice_event", c.id, "crime_reported", reason, {"crime": crime, "witness": witness, "police": police_present, "arrest_chance": snappedf(chance, 0.01)}, "info")
+	if police_present == 0 or w.rng.randf() >= chance:
+		return
+	c.state = "arrested"
+	c.act = {}
+	c.path = []
+	c.inside = true
+	var court := w.first_of_type("court")
+	var judge_name := "vacant_court"
+	for official in w.citizen_list:
+		if official.alive and official != c and not jailed(official, w) and (official.occupation == "judge" or (official.occupation != "police" and official.age >= 25)):
+			judge_name = official.name
+			if official.occupation == "judge":
+				break
+	w.log_event("justice_event", c.id, "arrested", "police_witnessed_%s" % crime, {"police": police_present, "court": court.name if court != null else "missing"}, "warn")
+	w.queue_trial(c, crime, victim.id if victim != null else -1)
+	w.log_event("justice_event", c.id, "trial_scheduled", "next_day", {"judge": judge_name, "court": court.name if court != null else "missing"}, "info")
+
+
+static func trial(w: World, c: Citizen, crime: String, victim_id: int) -> void:
+	var score := w.rng.randf()
+	if victim_id >= 0 and w.citizens.has(victim_id):
+		score += 0.2
+	var judge_name := "vacant_court"
+	for official in w.citizen_list:
+		if official.alive and official != c and not jailed(official, w) and (official.occupation == "judge" or (official.occupation != "police" and official.age >= 25)):
+			judge_name = official.name
+			if official.occupation == "judge":
+				break
+	var guilty := score >= 0.25
+	var victim_name := ""
+	if w.citizens.has(victim_id):
+		victim_name = (w.citizens[victim_id] as Citizen).name
+	w.log_event("justice_event", c.id, "trial_verdict", "evidence_%s" % crime, {"verdict": "guilty" if guilty else "not_guilty", "judge": judge_name, "victim": victim_name}, "warn" if guilty else "info")
+	if guilty:
+		commit_sentence(w, c, crime)
+	else:
+		c.state = "idle"
+		c.inside = false
+		c.next_decide = w.tick
+		w.count("acquittals")
+		w.log_event("justice_event", c.id, "released", "not_guilty", {"crime": crime}, "info")
+
+
+static func commit_sentence(w: World, c: Citizen, crime: String) -> void:
 	var prison := w.first_of_type("prison")
-	if prison == null or jailed(c, w) or not c.alive or w.rng.randf() >= caught_p:
+	if prison == null or not c.alive:
 		return
 	var n := 0
-	for o in w.citizen_list:
-		if o.alive and jailed(o, w):
+	for inmate in w.citizen_list:
+		if inmate.alive and jailed(inmate, w):
 			n += 1
 	if n >= MAX_JAILED:
-		return
-	var judge := _judge(w, c)
-	var court := w.first_of_type("court")
-	if judge != null and court != null and w.rng.randf() < 0.2 * judge.t("honesty") + 0.05:
-		w.count("acquittals")
-		w.log_event("justice_event", c.id, "acquitted", crime, {"judge": judge.name, "court": court.name}, "info")
+		c.state = "idle"
+		c.inside = false
+		w.log_event("justice_event", c.id, "released", "prison_capacity", {"crime": crime}, "info")
 		return
 	var days := 1 + int(c.t("violence") > 0.6)
 	var fine := minf(c.money, 15.0)
@@ -53,10 +103,15 @@ static func arrest(w: World, c: Citizen, crime: String, caught_p: float) -> void
 	c.pos = prison.door
 	c.add_memory(w.tick, "jailed", -1, prison.id, -1.0, 0.9, w.mem_cap())
 	w.count("arrests")
-	w.log_event("justice_event", c.id, "sentenced", crime, {"days": days, "fine": snappedf(fine, 0.1), "prison": prison.name, "judge": judge.name if judge != null else "-"}, "warn")
+	w.log_event("justice_event", c.id, "sentenced", "convicted_%s" % crime, {"days": days, "fine": snappedf(fine, 0.1), "prison": prison.name}, "warn")
 	spread_news(w, c, "heard_crime", -0.3)
 
 
+## Backward-compatible explicit test hook; normal crimes use register_crime().
+static func arrest(w: World, c: Citizen, crime: String, caught_p: float) -> void:
+	if not c.alive or jailed(c, w) or w.rng.randf() >= caught_p:
+		return
+	commit_sentence(w, c, crime)
 ## Called instead of the normal agent step while sentenced; the prison feeds and rests inmates.
 static func jail_step(c: Citizen, w: World) -> void:
 	# Actions may reset state after the arrest in the same tick, so re-assert it every tick
@@ -305,7 +360,7 @@ static func conduct_election(w: World) -> void:
 
 ## Natural death keeps the life cycle going; capped per day by the same anti-collapse limit as other deaths.
 static func _old_age(w: World) -> void:
-	if int(w.counts.get("deaths", 0)) >= int(w.sm("max_deaths_per_day")):
+	if int(w.counts.get("deaths", 0)) >= w.death_cap():
 		return
 	for c in w.citizen_list:
 		if c.alive and c.age >= 70 and w.rng.randf() < 0.03:

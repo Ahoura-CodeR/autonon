@@ -185,7 +185,7 @@ func update_needs(w: World) -> void:
 	if illness > 0.0:
 		health -= 0.012 * illness
 	if health <= 0.0:
-		if int(w.counts.get("deaths", 0)) < int(w.sm("max_deaths_per_day")):
+		if int(w.counts.get("deaths", 0)) < w.death_cap():
 			die(w)
 		else:
 			health = 5.0        # pressure valve: the city can only lose so many people per day

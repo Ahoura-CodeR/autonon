@@ -2,7 +2,7 @@
 REM ---------------------------------------------------------------------------
 REM  CIVITAS - offline capture with Godot Movie Maker
 REM
-REM  record.cmd [mode] [seed] [camera] [speed] [seconds]
+REM  record.cmd [mode] [seed] [camera] [speed] [seconds] [profile]
 REM    mode    h = 1920x1080 60fps (YouTube)      [default]
 REM            v = 1080x1920 60fps (Shorts/Reels)
 REM            p = 1280x720  30fps (quick preview)
@@ -10,11 +10,13 @@ REM    seed    simulation seed, same seed = same city      [default 1337]
 REM    camera  0 free, 1 follow, 2 orbit, 3 director       [default 3]
 REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
 REM    seconds clip length in seconds, 0 = until you quit  [default 60]
+REM    profile calm / balanced / chaos / hardcore (real collapse) [default balanced]
 REM
 REM  Examples:
 REM    record.cmd                       REM 60s 1080p, director camera, seed 1337
 REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
 REM    record.cmd v 7 1 2 30            REM vertical short, follows a citizen
+REM    record.cmd h 7 3 3 120 hardcore  REM collapse run: no death caps, no migration
 REM ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
@@ -31,6 +33,9 @@ set SPEED=%4
 if "%SPEED%"=="" set SPEED=2
 set SECS=%5
 if "%SECS%"=="" set SECS=60
+
+set PROFILE=%6
+if "%PROFILE%"=="" set PROFILE=balanced
 
 set RES=1920x1080
 set FPS=60
@@ -55,9 +60,9 @@ if not "%SECS%"=="0" (
   set QUITARG=--quit-after !FRAMES!
 )
 
-echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%
+echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
 echo Output: %OUTFILE%
-%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED%
+%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE%
 
 echo.
 echo Done. File: %OUTFILE%

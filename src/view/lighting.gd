@@ -4,20 +4,23 @@ extends Node3D
 ## Renderer is GL Compatibility (weak GPU), so SSAO stays behind a forward_plus check.
 
 const QUALITY_LOW := 0
-const QUALITY_HIGH := 1
+const QUALITY_MEDIUM := 1
+const QUALITY_HIGH := 2
 
 # hour, sun colour/energy, ambient colour/energy, sky brightness, fog colour, lamp factor
 const KEYS: Array = [
 	{"h": 0.0, "sun": "#4d6494", "e": 0.05, "amb": "#25314a", "ae": 0.22, "bg": 0.10, "fog": "#141b29", "night": 1.0},
 	{"h": 4.8, "sun": "#4d6494", "e": 0.05, "amb": "#25314a", "ae": 0.22, "bg": 0.10, "fog": "#141b29", "night": 1.0},
-	{"h": 6.4, "sun": "#ff9a5e", "e": 0.55, "amb": "#4c4459", "ae": 0.36, "bg": 0.45, "fog": "#6b5350", "night": 0.5},
-	{"h": 9.0, "sun": "#ffe7c4", "e": 0.92, "amb": "#c9d8cc", "ae": 0.34, "bg": 1.0, "fog": "#bfcdbe", "night": 0.0},
-	{"h": 15.5, "sun": "#fff2dc", "e": 0.96, "amb": "#cdd9cb", "ae": 0.34, "bg": 1.0, "fog": "#bcc9b8", "night": 0.0},
-	{"h": 18.2, "sun": "#ffa864", "e": 0.85, "amb": "#8f7566", "ae": 0.42, "bg": 0.62, "fog": "#a97e64", "night": 0.2},
+	{"h": 6.4, "sun": "#ffb07a", "e": 0.62, "amb": "#7a6f86", "ae": 0.5, "bg": 0.45, "fog": "#6b5350", "night": 0.5},
+	{"h": 9.0, "sun": "#ffe7c4", "e": 0.9, "amb": "#d3e0d6", "ae": 0.42, "bg": 1.0, "fog": "#bfcdbe", "night": 0.0},
+	{"h": 15.5, "sun": "#fff2dc", "e": 0.94, "amb": "#d3e0d6", "ae": 0.42, "bg": 1.0, "fog": "#bcc9b8", "night": 0.0},
+	{"h": 18.2, "sun": "#ffb070", "e": 0.85, "amb": "#a8887a", "ae": 0.5, "bg": 0.62, "fog": "#a97e64", "night": 0.2},
 	{"h": 19.6, "sun": "#a87a92", "e": 0.30, "amb": "#4f4b64", "ae": 0.30, "bg": 0.30, "fog": "#433f55", "night": 0.7},
 	{"h": 21.0, "sun": "#4d6494", "e": 0.05, "amb": "#25314a", "ae": 0.22, "bg": 0.10, "fog": "#141b29", "night": 1.0},
 	{"h": 24.0, "sun": "#4d6494", "e": 0.05, "amb": "#25314a", "ae": 0.22, "bg": 0.10, "fog": "#141b29", "night": 1.0},
 ]
+
+signal quality_changed
 
 var world: World
 var env: Environment
@@ -38,6 +41,7 @@ func setup(w: World) -> void:
 
 ## Street lamps are additive detail: at night only the nearest few are worth their draw cost.
 const LAMPS_LOW := 0
+const LAMPS_MEDIUM := 4
 const LAMPS_FAR := 12
 
 func add_lamp(pos: Vector3) -> void:
@@ -60,8 +64,21 @@ func free_lamps() -> void:
 
 
 func cycle_quality() -> void:
-	quality = QUALITY_LOW if quality == QUALITY_HIGH else QUALITY_HIGH
+	set_quality((quality + 1) % 3)
+
+
+func set_quality(value: int) -> void:
+	var next := clampi(value, QUALITY_LOW, QUALITY_HIGH)
+	if quality == next:
+		apply_quality()
+		return
+	quality = next
 	apply_quality()
+	quality_changed.emit()
+
+
+func quality_name() -> String:
+	return ["Low", "Medium", "High"][quality]
 
 
 func apply_quality() -> void:
@@ -72,6 +89,7 @@ func apply_quality() -> void:
 		# camera, and dropping the map from 4096 to 2048 halves the shadow pass bandwidth:
 		# together that is ~4 fps on a GT 710 with no visible difference at street level.
 		sun.shadow_blur = 1.6
+		sun.shadow_opacity = 0.7
 		sun.directional_shadow_max_distance = 32.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_split_1 = 0.12
@@ -79,7 +97,7 @@ func apply_quality() -> void:
 		sun.directional_shadow_split_3 = 0.62
 	if env != null:
 		env.glow_enabled = quality == QUALITY_HIGH
-		env.fog_enabled = quality == QUALITY_HIGH
+		env.fog_enabled = quality != QUALITY_LOW
 		if RenderingServer.get_current_rendering_method() != "gl_compatibility":
 			env.ssao_enabled = quality == QUALITY_HIGH
 	# lamp visibility is decided per frame in _sample() by distance, not by quality alone
@@ -92,8 +110,8 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("#2b4457")
-	sm.sky_horizon_color = Color("#d8cfae")
+	sm.sky_top_color = Color("#4f86b8")
+	sm.sky_horizon_color = Color("#d2e4ea")
 	sm.ground_bottom_color = Color("#2b3a2e")
 	sm.ground_horizon_color = Color("#a3a184")
 	sm.sky_curve = 0.2
@@ -191,7 +209,7 @@ func _process(_delta: float) -> void:
 	# Only the lamps near the camera are lit; a whole city of omni lights costs several fps in
 	# GL Compatibility and the far ones are invisible at this zoom anyway.
 	var cam := get_viewport().get_camera_3d()
-	var budget := 0 if quality == QUALITY_LOW else LAMPS_FAR
+	var budget := LAMPS_FAR if quality == QUALITY_HIGH else (LAMPS_MEDIUM if quality == QUALITY_MEDIUM else 0)
 	var lit := 0
 	if cam != null and night > 0.02 and budget > 0:
 		lamps.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool:

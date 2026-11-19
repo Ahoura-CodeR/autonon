@@ -46,6 +46,39 @@ func find_path(from: Vector2i, to: Vector2i) -> Array:
 	return out
 
 
+## Resolve a blocked or unreachable target to the nearest reachable tile around it.
+## The path is still ordinary AStar output; this never teleports a citizen.
+func find_path_near(from: Vector2i, to: Vector2i, max_radius: int = 3) -> Dictionary:
+	if not is_walkable(from):
+		return {}
+	if is_walkable(to):
+		var direct := find_path(from, to)
+		if from == to or not direct.is_empty():
+			return {"destination": to, "path": direct}
+	var best_path: Array = []
+	var best_point := Vector2i.ZERO
+	var best_score := INF
+	for radius in range(1, maxi(1, max_radius) + 1):
+		for y in range(to.y - radius, to.y + radius + 1):
+			for x in range(to.x - radius, to.x + radius + 1):
+				if maxi(absi(x - to.x), absi(y - to.y)) != radius:
+					continue
+				var candidate := Vector2i(x, y)
+				if not is_walkable(candidate):
+					continue
+				var candidate_path := find_path(from, candidate)
+				if candidate != from and candidate_path.is_empty():
+					continue
+				var score := float(candidate_path.size()) + Vector2(candidate).distance_to(Vector2(to)) * 1.5
+				if score < best_score:
+					best_score = score
+					best_point = candidate
+					best_path = candidate_path
+	if best_score == INF:
+		return {}
+	return {"destination": best_point, "path": best_path}
+
+
 ## Flood fill over 4-neighbours; used to filter unreachable standing spots.
 func reachable_from(start: Vector2i) -> Dictionary:
 	var seen := {}

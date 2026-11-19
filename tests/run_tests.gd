@@ -173,10 +173,11 @@ func _init() -> void:
 	Society._housing(sw)
 	_check(tn.home != old_home and sw.buildings[tn.home].residents.has(tn.id) and not sw.buildings[old_home].residents.has(tn.id), "eviction moves the tenant to another house")
 
-	var c0 := Traffic.car_at(0, 100.0)
-	var c1 := Traffic.car_at(0, 100.0)
-	var cw := Traffic.car_at(1, 100.0)
-	_check(c0["pos"] == c1["pos"] and (c0["pos"] as Vector2).x >= 0.0 and (c0["pos"] as Vector2).x < 48.0 and cw["pos"] != c0["pos"], "car positions are deterministic and stay on the road")
+	var traffic_lanes := Traffic.build_lanes(cfg.get("roads", []), w.map_size)
+	var c0 := Traffic.car_at(0, 100.0, traffic_lanes)
+	var c1 := Traffic.car_at(0, 100.0, traffic_lanes)
+	var cw := Traffic.car_at(1, 100.0, traffic_lanes)
+	_check(c0["pos"] == c1["pos"] and w.ground_at(floori((c0["pos"] as Vector2).x), floori((c0["pos"] as Vector2).y)) == 1 and cw["pos"] != c0["pos"], "car positions are deterministic and stay on configured road lanes")
 
 	var mus := SoundSystem._make_music(false)
 	_check(mus.data.size() == 8 * SoundSystem.RATE * 2 and mus.data.count(0) < mus.data.size(), "synth music has the expected length and is not silent")

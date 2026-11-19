@@ -9,6 +9,11 @@ static func step(c: Citizen, w: World) -> void:
 	c.update_needs(w)
 	if not c.alive:
 		return
+	if c.state == "arrested":
+		if w.has_case(c.id):
+			return
+		c.state = "idle"      # the case was lost (old save, dead judge): never leave anyone frozen
+		c.inside = false
 	if Society.jailed(c, w) or c.jail_until > 0:
 		Society.jail_step(c, w)
 		return

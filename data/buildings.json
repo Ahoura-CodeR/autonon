@@ -147,6 +147,18 @@
    "interior": "prison",
    "wings": 1
   },
+  "police": {
+   "h": 3.6,
+   "roof": "flat",
+   "wall": "#cfd3cd",
+   "roofc": [
+    "#6b7370"
+   ],
+   "trim": "#3f4642",
+   "feature": "clock",
+   "interior": "hall",
+   "wings": 1
+  },
   "cinema": {
    "h": 3.5,
    "roof": "flat",

@@ -37,6 +37,7 @@ var initial_money: float = 0.0
 var next_event_id: int = 1
 var crash_until: int = 0               # view-only: smoke at the crossing until this tick
 var gov: Dictionary = {}                # mayor, tax, elected_day, votes
+var justice_cases: Array = []          # arrested suspects awaiting a next-day trial
 
 
 static func load_config(path: String = CONFIG_PATH) -> Dictionary:
@@ -59,6 +60,8 @@ static func new_game(seed_val: int, config: Dictionary = {}) -> World:
 	w.tick = int(w.cfg["sim"]["start_minute"])
 	w._create_buildings()
 	w._build_ground()
+	for issue in w.layout_issues():
+		push_warning("World layout: " + issue)
 	w._generate_decor()
 	w._build_nav()
 	w.recompute_mods()
@@ -82,6 +85,64 @@ func mem_cap() -> int:
 
 func mod(key: String) -> float:
 	return float(mods.get(key, 1.0))
+
+
+## Drama knobs: the active profile (calm / balanced / chaos) overrides the base values in cfg["drama"].
+func drama(key: String, fallback: float = 0.0) -> float:
+	var d: Dictionary = cfg.get("drama", {})
+	var prof: Dictionary = d.get("profiles", {}).get(str(d.get("profile", "balanced")), {})
+	if prof.has(key):
+		return float(prof[key])
+	return float(d.get(key, fallback))
+
+
+## Safety valves are the things that keep a city alive artificially: daily death cap, compensating
+## migration and the drama pulse. The hardcore profile switches them off so collapse is possible.
+func death_cap() -> int:
+	return int(drama("max_deaths_per_day", sm("max_deaths_per_day")))
+
+
+func min_pop() -> int:
+	return int(drama("min_population", sm("min_population")))
+
+
+func valve(key: String) -> bool:
+	return drama(key, 1.0) > 0.5
+
+
+## Switch the active drama profile; unknown names are refused so a typo cannot silently run balanced.
+func set_profile(name: String) -> bool:
+	var d: Dictionary = cfg.get("drama", {})
+	if not (d.get("profiles", {}) as Dictionary).has(name):
+		return false
+	d["profile"] = name
+	cfg["drama"] = d
+	return true
+
+
+func has_case(citizen_id: int) -> bool:
+	for raw in justice_cases:
+		if int((raw as Dictionary).get("suspect", -1)) == citizen_id:
+			return true
+	return false
+
+
+func _process_justice_cases() -> void:
+	var pending: Array = []
+	for raw in justice_cases:
+		var case_data: Dictionary = raw
+		if int(case_data.get("trial_day", 0)) > day():
+			pending.append(case_data)
+			continue
+		var accused: Citizen = citizens.get(int(case_data.get("suspect", -1)))
+		if accused == null or not accused.alive:
+			continue
+		Society.trial(self, accused, str(case_data.get("crime", "crime")), int(case_data.get("victim", -1)))
+	justice_cases = pending
+
+
+func queue_trial(c: Citizen, crime: String, victim_id: int) -> void:
+	justice_cases.append({"suspect": c.id, "crime": crime, "victim": victim_id, "trial_day": day() + int(drama("trial_days", 1))})
 
 
 # ---------------------------------------------------------------- time
@@ -234,6 +295,7 @@ func _daily() -> void:
 		"avg_money": snappedf(snap["avg_money"], 0.1), "food_total": snappedf(snap["food_total"], 0.1),
 		"starving": snap["starving"], "friendships": snap["friendships"],
 	})
+	_process_justice_cases()
 	counts = {}
 	Economy.service_grants(self)
 	Economy.daily_business(self)
@@ -282,6 +344,42 @@ func _create_buildings() -> void:
 		var b := Building.from_config(i, defs[i])
 		buildings[i] = b
 		building_list.append(b)
+
+
+## Returns structural map errors without changing simulation state.
+## Doors may touch roads/sidewalks; solid building footprints may not.
+func layout_issues() -> Array[String]:
+	var issues: Array[String] = []
+	var road_tiles: Dictionary = {}
+	var occupied: Dictionary = {}
+	for raw in cfg.get("roads", []):
+		var r: Array = raw
+		for y in range(int(r[1]), int(r[1]) + int(r[3])):
+			for x in range(int(r[0]), int(r[0]) + int(r[2])):
+				road_tiles[Vector2i(x, y)] = true
+	for b in building_list:
+		if b.zone.position.x < 0 or b.zone.position.y < 0 or b.zone.end.x > map_size.x or b.zone.end.y > map_size.y:
+			issues.append("%s zone is outside the map" % b.name)
+		for y in range(b.zone.position.y, b.zone.end.y):
+			for x in range(b.zone.position.x, b.zone.end.x):
+				if road_tiles.has(Vector2i(x, y)):
+					issues.append("%s zone overlaps road tile (%d, %d)" % [b.name, x, y])
+		if not b.solid_rect.has_area():
+			continue
+		if b.solid_rect.position.x < 0 or b.solid_rect.position.y < 0 or b.solid_rect.end.x > map_size.x or b.solid_rect.end.y > map_size.y:
+			issues.append("%s solid footprint is outside the map" % b.name)
+		for y in range(b.solid_rect.position.y, b.solid_rect.end.y):
+			for x in range(b.solid_rect.position.x, b.solid_rect.end.x):
+				var tile := Vector2i(x, y)
+				if road_tiles.has(tile) and not b.zone.has_point(tile):
+					issues.append("%s solid footprint extends onto road tile %s" % [b.name, tile])
+				if occupied.has(tile):
+					issues.append("%s overlaps %s at %s" % [b.name, str(occupied[tile]), tile])
+				else:
+					occupied[tile] = b.name
+		if b.solid_rect.has_point(b.door):
+			issues.append("%s door is inside its solid footprint" % b.name)
+	return issues
 
 
 func _is_building_solid(p: Vector2i) -> bool:
@@ -420,6 +518,7 @@ func to_dict() -> Dictionary:
 		"history": history.duplicate(true), "hourly": hourly.duplicate(true),
 		"pair_flags": pair_flags.duplicate(true), "counts": counts.duplicate(), "totals": totals.duplicate(), "pace": pace.duplicate(),
 		"recent_news": recent_news.duplicate(true),
+		"justice_cases": justice_cases.duplicate(true),
 		"log_path": eventlog.path,   # the reload keeps appending to the same session log
 		"money_injected": money_injected, "money_drained": money_drained, "initial_money": initial_money,
 	}
@@ -474,6 +573,7 @@ static func from_dict(d: Dictionary, config: Dictionary = {}) -> World:
 	w.hourly = d.get("hourly", []).duplicate(true)
 	w.pair_flags = d.get("pair_flags", {}).duplicate(true)
 	w.recent_news = d.get("recent_news", []).duplicate(true)
+	w.justice_cases = d.get("justice_cases", []).duplicate(true)
 	w.eventlog.path = str(d.get("log_path", ""))   # main.gd reopens this when attaching the loaded world
 	w.pace = d.get("pace", {}).duplicate(true)
 	for k in d.get("counts", {}):

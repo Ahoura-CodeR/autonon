@@ -16,6 +16,12 @@ var _fx_nodes: Dictionary = {}
 var _fx_want: Dictionary = {}
 var _styles: Dictionary = {}
 var _cut: Array = []
+# Building batches are isolated per building so an occupied building can hide its
+# exterior shell as a single opaque group. We deliberately avoid alpha-fading the
+# shell: transparent MultiMeshes produce unstable depth sorting and black overlaps.
+var _collecting_building_materials := false
+var _active_building_material_map: Dictionary = {}
+var _active_building_materials: Array[StandardMaterial3D] = []
 var _fx_timer := 0.0
 var _fx_clock := 0.0
 ## Boxes and cylinders are collected here and flushed into one MultiMesh per material:
@@ -23,10 +29,14 @@ var _fx_clock := 0.0
 var _batch: Dictionary = {}
 var _batching := true
 var _mat_cache: Dictionary = {}
+var _surface_textures: Dictionary = {}
+var _surface_materials: Array[Dictionary] = []
 var _cyl_meshes: Dictionary = {}
 var _ground_batch: Dictionary = {}
 const MODELS_JSON := "res://data/models.json"
 var _models: Dictionary = {}
+var _traffic_lanes: Array[Dictionary] = []
+var _traffic_crossing := Vector2.ZERO
 
 
 ## data/models.json is optional: no file, no entry or no .glb all fall back to procedural.
@@ -47,10 +57,15 @@ func _model_for(btype: String) -> String:
 func _ready() -> void:
 	lighting = CityLighting.new()
 	lighting.name = "Lighting"
+	lighting.quality_changed.connect(_on_quality_changed)
 	add_child(lighting)
 
 func setup(w: World) -> void:
 	world = w
+	_build_surface_textures()
+	_reset_surface_material_tracking()
+	_traffic_lanes = Traffic.build_lanes(world.cfg.get("roads", []), world.map_size)
+	_traffic_crossing = Traffic.primary_crossing(world.cfg.get("roads", []), world.map_size)
 	_cut.clear()
 	if is_instance_valid(_smoke):
 		_smoke.queue_free()
@@ -76,6 +91,60 @@ func setup(w: World) -> void:
 	add_child(actors)
 	actors.setup(self, world)
 	_build_cars()
+
+func _reset_surface_material_tracking() -> void:
+	_surface_materials.clear()
+	for key in _mat_cache.keys():
+		var parts := str(key).split("|")
+		if parts.size() >= 3 and parts[0] == "surface":
+			_surface_materials.append({"material": _mat_cache[key], "kind": parts[2]})
+
+
+func _build_surface_textures() -> void:
+	if not _surface_textures.is_empty():
+		return
+	_rebuild_surface_textures()
+
+
+func _rebuild_surface_textures() -> void:
+	var texture_size := 64
+	if lighting != null:
+		texture_size = 256 if lighting.quality == CityLighting.QUALITY_HIGH else (128 if lighting.quality == CityLighting.QUALITY_MEDIUM else 64)
+	for kind in ["asphalt", "concrete", "grass", "plaster", "roof", "wood"]:
+		_surface_textures[kind] = SurfaceTextures.make(kind, texture_size)
+	for entry in _surface_materials:
+		var material: StandardMaterial3D = entry["material"]
+		material.albedo_texture = _surface_textures[str(entry["kind"])]
+	_apply_texture_filter()
+
+
+func _on_quality_changed() -> void:
+	_rebuild_surface_textures()
+
+
+func _apply_texture_filter() -> void:
+	var filter := BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	if lighting != null:
+		if lighting.quality == CityLighting.QUALITY_HIGH:
+			filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		elif lighting.quality == CityLighting.QUALITY_MEDIUM:
+			filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for entry in _surface_materials:
+		(entry["material"] as StandardMaterial3D).texture_filter = filter
+
+
+func _surface_mat(hex: String, texture_kind: String, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
+	var key := "surface|%s|%s|%.2f|%.2f" % [hex, texture_kind, roughness, metallic]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var material := _mat(hex, roughness, metallic).duplicate()
+	if _surface_textures.has(texture_kind):
+		material.albedo_texture = _surface_textures[texture_kind]
+	_surface_materials.append({"material": material, "kind": texture_kind})
+	_mat_cache[key] = material
+	_apply_texture_filter()
+	return material
+
 
 func _mat(hex: String, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
 	var key := "%s|%.2f|%.2f" % [hex, roughness, metallic]
@@ -146,11 +215,13 @@ func _build_ground() -> void:
 	var ms := world.map_size
 	# apron: the map used to end in a hard dark void at the frame edge, so wrap it in a wider
 	# ring of the same grass colour and let the fog fade it out
-	_ground_plane(Vector3(ms.x * 0.5, -0.30, ms.y * 0.5), Vector2(ms.x + 600.0, ms.y + 600.0), _mat("#7b9a6d"))
-	_ground_plane(Vector3(ms.x * 0.5, -0.12, ms.y * 0.5), Vector2(ms.x, ms.y), _mat("#7b9a6d"))
-	var grass_alt := _mat("#87a578")
-	var road := _mat("#4d585a", 0.95)
-	var sidewalk := _mat("#c9c1ae")
+	_ground_plane(Vector3(ms.x * 0.5, -0.30, ms.y * 0.5), Vector2(ms.x + 600.0, ms.y + 600.0), _surface_mat("#ffffff", "grass", 1.0))
+	_ground_plane(Vector3(ms.x * 0.5, -0.12, ms.y * 0.5), Vector2(ms.x, ms.y), _surface_mat("#ffffff", "grass", 1.0))
+	var grass_alt := _surface_mat("#a6d18e", "grass", 1.0)
+	var grass_deep := _surface_mat("#91b77c", "grass", 1.0)
+	var flowers: Array = [_mat("#fff4d6"), _mat("#ffd45a"), _mat("#ff9fb8"), _mat("#c9a6ff")]
+	var road := _surface_mat("#ffffff", "asphalt", 0.98)
+	var sidewalk := _surface_mat("#ffffff", "concrete", 0.96)
 	for y in ms.y:
 		for x in ms.x:
 			var g := world.ground_at(x,y)
@@ -158,8 +229,17 @@ func _build_ground() -> void:
 				_ground_plane(Vector3(x+0.5, -0.045, y+0.5), Vector2(1.02,1.02), road)
 			elif g == 2:
 				_ground_plane(Vector3(x+0.5, -0.035, y+0.5), Vector2(1.01,1.01), sidewalk)
-			elif Style.hash2(x/3,y/3) < 0.38:
-				_ground_plane(Vector3(x+0.5,-0.105,y+0.5),Vector2(0.98,0.98),grass_alt)
+			else:
+				var patch_n := Style.hash2(x / 4, y / 4)
+				if patch_n < 0.26:
+					_ground_plane(Vector3(x + 0.5, -0.105, y + 0.5), Vector2(1.0, 1.0), grass_alt)
+				elif patch_n > 0.82:
+					_ground_plane(Vector3(x + 0.5, -0.104, y + 0.5), Vector2(1.0, 1.0), grass_deep)
+				var fl := Style.hash2(x * 7 + 3, y * 13 + 5)
+				if fl < 0.07:
+					var fx2 := Style.hash2(x * 3 + 1, y * 5 + 2)
+					var fz2 := Style.hash2(x * 11 + 7, y * 2 + 9)
+					_ground_plane(Vector3(x + 0.2 + 0.6 * fx2, -0.098, y + 0.2 + 0.6 * fz2), Vector2(0.14, 0.14), flowers[int(fl * 100.0) % flowers.size()])
 
 func _build_road_marks() -> void:
 	var paint := _mat("#e8e2cf", 0.95)
@@ -190,7 +270,7 @@ func _build_buildings() -> void:
 			if packed != null:
 				var m := packed.instantiate() as Node3D
 				if m != null:
-					var r: Rect2i = b.solid_rect if b.solid_rect.has_area() else b.zone
+					var r: Rect2i = b.zone if b.zone.has_area() else b.solid_rect
 					if r.has_area():
 						m.position = Vector3(r.position.x + r.size.x * 0.5, 0.0, r.position.y + r.size.y * 0.5)
 					var holder := Node3D.new()
@@ -251,11 +331,23 @@ func _outline_shell() -> StandardMaterial3D:
 
 
 ## Not cached: the cutaway fades these per building, so sharing one would fade the whole street.
+func _solid_surface_mat(hex: String, texture_kind: String) -> StandardMaterial3D:
+	var m := _surface_mat(hex, texture_kind, 0.95).duplicate()
+	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	m.metallic_specular = 0.12
+	m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+	m.next_pass = _outline_shell()
+	_surface_materials.append({"material": m, "kind": texture_kind})
+	return m
+
+
 func _solid_mat(hex: String) -> StandardMaterial3D:
 	var m := _mat(hex, 0.95).duplicate()
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	m.metallic_specular = 0.15
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	m.next_pass = _outline_shell()
 	return m
 
@@ -282,6 +374,21 @@ func _cyl(parent: Node3D, pos: Vector3, top_r: float, bot_r: float, height: floa
 
 ## Collects one instance for a material; a unit cube scaled by the transform means a single shared mesh.
 func _push(mat: Material, xf: Transform3D, mesh: Mesh = null) -> void:
+	if _collecting_building_materials and mat is StandardMaterial3D:
+		var source_id := mat.get_instance_id()
+		if not _active_building_material_map.has(source_id):
+			var isolated := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			_active_building_material_map[source_id] = isolated
+			_active_building_materials.append(isolated)
+			# Keep quality-profile texture swaps in sync with these isolated copies.
+			var texture_kind := ""
+			for surface_entry in _surface_materials:
+				if surface_entry["material"] == mat:
+					texture_kind = str(surface_entry["kind"])
+					break
+			if texture_kind != "":
+				_surface_materials.append({"material": isolated, "kind": texture_kind})
+		mat = _active_building_material_map[source_id] as Material
 	var id: int = mat.get_instance_id()
 	if not _batch.has(id):
 		_batch[id] = {"mat": mat, "xf": [], "mesh": mesh}
@@ -314,43 +421,229 @@ func _flush_batch(parent: Node3D) -> void:
 
 
 func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
-	var r: Rect2i = b.solid_rect if b.solid_rect.has_area() else b.zone
+	var r: Rect2i = b.zone if b.zone.has_area() else b.solid_rect
 	if not r.has_area():
 		return
+	_collecting_building_materials = true
+	_active_building_material_map.clear()
+	_active_building_materials.clear()
 	var center := Vector3(r.position.x + r.size.x * 0.5, 0.0, r.position.y + r.size.y * 0.5)
 	var w := float(r.size.x) * 0.86
 	var d := float(r.size.y) * 0.86
 	var h := float(st.get("h", 2.6)) + Style.hash2(b.id, 3) * 0.2
 	var trim := _solid_mat(str(st.get("trim", "#6b5340")))
-	var wall := _solid_mat(str(st.get("wall", "#efe4cf")))
+	var wall := _solid_surface_mat(str(st.get("wall", "#efe4cf")), "plaster")
+	var door_x := float(b.door.x) + 0.5
+	var door_side := _door_side(b)
 	var roof_colors: Array = st.get("roofc", ["#a9714f"])
-	var roof_mat := _solid_mat(str(roof_colors[b.id % roof_colors.size()]))
+	var roof_mat := _solid_surface_mat(str(roof_colors[b.id % roof_colors.size()]), "roof")
 	_box(root, center + Vector3(0, 0.07, 0), Vector3(w + 0.16, 0.14, d + 0.16), trim, "Plinth")
-	_box(root, center + Vector3(0, h * 0.5 + 0.14, 0), Vector3(w, h, d), wall, "Facade")
+	_build_facade_walls(root, center, w, d, h, wall, door_x, door_side)
+
 	var roof_kind := str(st.get("roof", "flat"))
 	if int(st.get("wings", 1)) >= 2:
 		# L-shaped massing so civic buildings do not read as the same box as a house
-		var w2 := w * 0.62
+		var w2 := w * 0.46
 		var h2 := h * 0.66
-		_box(root, Vector3(center.x - w * 0.5 - w2 * 0.42, h2 * 0.5 + 0.14, center.z + d * 0.18), Vector3(w2, h2, d * 0.62), wall, "Wing")
-		_box(root, Vector3(center.x - w * 0.5 - w2 * 0.42, h2 + 0.22, center.z + d * 0.18), Vector3(w2 + 0.2, 0.16, d * 0.62 + 0.2), roof_mat, "WingRoof")
+		var wing_center := Vector3(center.x - w * 0.18, 0.0, center.z + d * 0.16)
+		_box(root, Vector3(wing_center.x, h2 * 0.5 + 0.14, wing_center.z), Vector3(w2, h2, d * 0.58), wall, "Wing")
+		_box(root, Vector3(wing_center.x, h2 + 0.22, wing_center.z), Vector3(w2 + 0.08, 0.16, d * 0.62), roof_mat, "WingRoof")
 	_build_roof(root, center, w, d, h + 0.14, roof_kind, roof_mat, trim)
 	if roof_kind != "gable":
 		_roof_details(root, center, w, d, h + 0.14, trim)
-	_build_openings(root, b, center, w, d, h + 0.14, trim)
+	_build_openings(root, b, center, w, d, h + 0.14, trim, door_x, door_side)
 	_build_feature(root, b, center, w, d, h + 0.14, st, trim)
+	var roof_sign := _roof_sign(root, b, center, w, d, h + 0.14)
+	# Flush the exterior into its own per-building MultiMeshes before creating
+	# furniture. This gives cutaway a clean, opaque visibility switch instead of
+	# alpha blending (which caused black surfaces and depth-order artifacts).
+	_flush_batch(root)
+	# Keep the doorway as a separate, opaque assembly: the shell can be hidden for
+	# interior viewing without making the entrance itself vanish.
+	_build_door_assembly(root, center, w, d, h, trim, door_x, door_side)
+	var shell_nodes: Array[Node3D] = []
+	for child in root.get_children():
+		if child is MultiMeshInstance3D:
+			shell_nodes.append(child as Node3D)
+	# Interior furniture is built in a separate batch and is never hidden by cutaway.
+	_collecting_building_materials = false
 	_furnish(root, center, w, d, str(st.get("interior", "home")), wall, trim)
-	# one warm ceiling lamp per interior room so the cutaway view is not flat-lit
+	_flush_batch(root)
+	_collecting_building_materials = true
+	# One warm ceiling lamp per interior room; enabled only while the shell is hidden.
 	var bulb := OmniLight3D.new()
 	bulb.position = center + Vector3(0, h * 0.82, 0)
 	bulb.light_color = Color("#ffdca8")
 	bulb.light_energy = 0.55
 	bulb.omni_range = maxf(w, d) * 0.85
 	bulb.shadow_enabled = false
-	bulb.visible = false   # one light per room is 6fps; it only matters once the cutaway opens the roof
+	bulb.visible = false
 	root.add_child(bulb)
-	_cut.append({"center": center + Vector3(0.0, h * 0.5, 0.0), "mats": [wall, roof_mat], "last": -1.0, "bulb": bulb})
-	_flush_batch(root)
+	_cut.append({"building_id": b.id, "center": center, "rect": r, "shell": shell_nodes, "bulb": bulb, "sign": roof_sign, "revealed": false})
+	_active_building_material_map.clear()
+	_active_building_materials.clear()
+	_collecting_building_materials = false
+
+
+## ---- Roof signs: a big, simple, unmistakable object on every public building so a viewer can read the
+## city from the air (cafe = cup, gym = dumbbell, school = pencil ...). Houses carry none.
+var _sign_mats: Dictionary = {}
+
+func _smat(hex: String, glow := 0.12) -> StandardMaterial3D:
+	var key := "%s|%.2f" % [hex, glow]
+	if _sign_mats.has(key):
+		return _sign_mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(hex)
+	m.roughness = 0.6
+	m.emission_enabled = true
+	m.emission = Color(hex)
+	m.emission_energy_multiplier = glow
+	_sign_mats[key] = m
+	return m
+
+
+func _sbox(parent: Node3D, pos: Vector3, size: Vector3, hex: String, rot := Vector3.ZERO, glow := 0.12) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = _smat(hex, glow)
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+
+
+func _scyl(parent: Node3D, pos: Vector3, r_top: float, r_bot: float, height: float, hex: String, rot := Vector3.ZERO, glow := 0.12) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = r_top
+	mesh.bottom_radius = r_bot
+	mesh.height = height
+	mesh.radial_segments = 14
+	mi.mesh = mesh
+	mi.material_override = _smat(hex, glow)
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+
+
+func _sball(parent: Node3D, pos: Vector3, r: float, hex: String, glow := 0.12) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = r
+	mesh.height = r * 2.0
+	mesh.radial_segments = 14
+	mesh.rings = 8
+	mi.mesh = mesh
+	mi.material_override = _smat(hex, glow)
+	mi.position = pos
+	parent.add_child(mi)
+
+
+func _storus(parent: Node3D, pos: Vector3, inner: float, outer: float, hex: String, rot := Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mi.mesh = mesh
+	mi.material_override = _smat(hex)
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+
+
+func _roof_sign(root: Node3D, b: Building, center: Vector3, w: float, d: float, top: float) -> Node3D:
+	var s: float = clampf(minf(w, d) * 0.5, 1.0, 2.4)
+	var sg := Node3D.new()
+	sg.name = "RoofSign"
+	sg.position = Vector3(center.x, top + 0.02, center.z)
+	sg.scale = Vector3.ONE * s
+	var made := true
+	match b.type:
+		"cafe":
+			_scyl(sg, Vector3(0, 0.03, 0), 0.85, 0.85, 0.06, "#f6efe6")
+			_scyl(sg, Vector3(0, 0.46, 0), 0.58, 0.46, 0.85, "#fbf4ea")
+			_scyl(sg, Vector3(0, 0.88, 0), 0.50, 0.50, 0.03, "#6b3f22")
+			_storus(sg, Vector3(0.62, 0.48, 0), 0.07, 0.24, "#fbf4ea", Vector3(PI * 0.5, 0, 0))
+			_sball(sg, Vector3(-0.15, 1.15, 0), 0.10, "#f2f2f0")
+			_sball(sg, Vector3(0.10, 1.35, 0), 0.12, "#f2f2f0")
+			_sball(sg, Vector3(-0.05, 1.60, 0), 0.09, "#f2f2f0")
+		"market":
+			_scyl(sg, Vector3(0, 0.22, 0), 0.72, 0.56, 0.44, "#c98f56")
+			_sball(sg, Vector3(-0.30, 0.62, 0.02), 0.30, "#e5483b")
+			_sball(sg, Vector3(0.28, 0.64, 0.05), 0.27, "#f09a2f")
+			_sball(sg, Vector3(0.0, 0.88, -0.05), 0.26, "#7fc65a")
+			_sbox(sg, Vector3(0.08, 1.12, -0.05), Vector3(0.22, 0.04, 0.10), "#3f8f3a", Vector3(0, 0, 0.5))
+		"gym":
+			_scyl(sg, Vector3(0, 0.8, 0), 0.08, 0.08, 1.7, "#8a9296", Vector3(0, 0, PI * 0.5))
+			for sx in [-1.0, 1.0]:
+				_scyl(sg, Vector3(0.62 * sx, 0.8, 0), 0.52, 0.52, 0.18, "#3a3f44", Vector3(0, 0, PI * 0.5))
+				_scyl(sg, Vector3(0.82 * sx, 0.8, 0), 0.38, 0.38, 0.16, "#e5483b", Vector3(0, 0, PI * 0.5))
+		"school":
+			_scyl(sg, Vector3(0, 0.11, 0), 0.2, 0.2, 0.22, "#f08fa0")
+			_scyl(sg, Vector3(0, 0.3, 0), 0.21, 0.21, 0.14, "#b8c0c4")
+			_scyl(sg, Vector3(0, 1.08, 0), 0.2, 0.2, 1.4, "#f2c230")
+			_scyl(sg, Vector3(0, 1.95, 0), 0.0, 0.2, 0.4, "#e8c48f")
+			_scyl(sg, Vector3(0, 2.12, 0), 0.0, 0.07, 0.14, "#34383c")
+		"library":
+			_sbox(sg, Vector3(0, 0.05, 0), Vector3(1.6, 0.1, 1.05), "#7a4b2a")
+			_sbox(sg, Vector3(-0.4, 0.22, 0), Vector3(0.78, 0.07, 0.95), "#fbf6e8", Vector3(0, 0, 0.28))
+			_sbox(sg, Vector3(0.4, 0.22, 0), Vector3(0.78, 0.07, 0.95), "#fbf6e8", Vector3(0, 0, -0.28))
+			_sbox(sg, Vector3(0, 0.12, 0), Vector3(0.1, 0.16, 1.0), "#5b3a1e")
+		"workshop":
+			_scyl(sg, Vector3(0, 0.85, 0), 0.55, 0.55, 0.26, "#e0833a", Vector3(PI * 0.5, 0, 0))
+			for i in 8:
+				var ang := float(i) * TAU / 8.0
+				_sbox(sg, Vector3(cos(ang) * 0.66, 0.85 + sin(ang) * 0.66, 0), Vector3(0.24, 0.24, 0.26), "#e0833a", Vector3(0, 0, ang))
+			_scyl(sg, Vector3(0, 0.85, 0), 0.2, 0.2, 0.3, "#3a3f44", Vector3(PI * 0.5, 0, 0))
+		"cinema":
+			_scyl(sg, Vector3(0, 0.45, 0), 0.64, 0.46, 0.9, "#e5483b")
+			for sx in [-0.3, 0.0, 0.3]:
+				_sbox(sg, Vector3(sx, 0.45, 0.52), Vector3(0.14, 0.86, 0.05), "#fbf6e8")
+			for q in [Vector3(-0.3, 1.02, 0.1), Vector3(0.1, 1.1, -0.2), Vector3(0.32, 1.0, 0.18), Vector3(-0.1, 1.22, 0.1), Vector3(0.0, 1.0, 0.3), Vector3(-0.38, 1.08, -0.2)]:
+				_sball(sg, q, 0.22, "#fff3c4")
+		"hospital":
+			_sbox(sg, Vector3(0, 0.1, 0), Vector3(1.9, 0.2, 0.6), "#f4f6f6")
+			_sbox(sg, Vector3(0, 1.0, 0), Vector3(1.5, 0.42, 0.3), "#e5483b")
+			_sbox(sg, Vector3(0, 1.0, 0), Vector3(0.42, 1.5, 0.3), "#e5483b")
+		"bank":
+			_sbox(sg, Vector3(0, 0.12, 0), Vector3(0.7, 0.24, 0.5), "#3a3f44")
+			_scyl(sg, Vector3(-0.28, 0.95, -0.3), 0.6, 0.6, 0.14, "#d99a1a", Vector3(PI * 0.5, 0, 0))
+			_scyl(sg, Vector3(0, 0.85, 0.1), 0.66, 0.66, 0.16, "#f5c342", Vector3(PI * 0.5, 0, 0))
+			_scyl(sg, Vector3(0, 0.85, 0.19), 0.5, 0.5, 0.04, "#d99a1a", Vector3(PI * 0.5, 0, 0))
+			_sbox(sg, Vector3(0, 0.85, 0.22), Vector3(0.12, 0.6, 0.04), "#d99a1a")
+		"police":
+			_sbox(sg, Vector3(0, 0.15, 0), Vector3(1.3, 0.3, 0.7), "#2c3e78")
+			_scyl(sg, Vector3(-0.35, 0.45, 0), 0.22, 0.22, 0.3, "#e5483b", Vector3.ZERO, 1.6)
+			_scyl(sg, Vector3(0.35, 0.45, 0), 0.22, 0.22, 0.3, "#3b82f6", Vector3.ZERO, 1.6)
+			_sbox(sg, Vector3(0, 1.1, 0), Vector3(0.8, 1.0, 0.12), "#2c3e78")
+			_sbox(sg, Vector3(0, 1.15, 0.08), Vector3(0.3, 0.3, 0.04), "#f2c230", Vector3(0, 0, PI * 0.25))
+		"prison":
+			_sbox(sg, Vector3(0, 0.8, 0), Vector3(0.7, 1.6, 0.7), "#5a5f66")
+			_scyl(sg, Vector3(0, 1.85, 0), 0.0, 0.6, 0.45, "#2b2f35")
+			_sbox(sg, Vector3(0, 1.25, 0.37), Vector3(0.36, 0.26, 0.04), "#f5e27a", Vector3.ZERO, 1.8)
+			for bx in [-0.12, 0.0, 0.12]:
+				_sbox(sg, Vector3(bx, 1.25, 0.4), Vector3(0.02, 0.28, 0.02), "#2b2f35")
+		"court":
+			_scyl(sg, Vector3(0, 0.7, 0), 0.08, 0.1, 1.4, "#e0b84a")
+			_sbox(sg, Vector3(0, 1.42, 0), Vector3(1.6, 0.09, 0.12), "#e0b84a")
+			for sx in [-1.0, 1.0]:
+				_sbox(sg, Vector3(0.7 * sx, 1.2, 0), Vector3(0.02, 0.45, 0.02), "#e0b84a")
+				_scyl(sg, Vector3(0.7 * sx, 0.96, 0), 0.32, 0.26, 0.06, "#e0b84a")
+		"townhall":
+			_scyl(sg, Vector3(0, 1.0, 0), 0.04, 0.05, 2.0, "#cfc8b4")
+			_sbox(sg, Vector3(0.5, 1.7, 0), Vector3(0.9, 0.5, 0.04), "#c9556b")
+		"farm":
+			_scyl(sg, Vector3(0, 0.45, 0), 0.45, 0.45, 0.85, "#e3c46a", Vector3(0, 0, PI * 0.5))
+			_scyl(sg, Vector3(0.0, 0.45, 0.0), 0.47, 0.47, 0.06, "#b8964a", Vector3(0, 0, PI * 0.5))
+		_:
+			made = false
+	if made:
+		root.add_child(sg)
+		return sg
+	sg.free()
+	return null
 
 
 func _build_roof(root: Node3D, center: Vector3, w: float, d: float, top: float, kind: String, roof_mat: Material, trim: Material) -> void:
@@ -364,7 +657,6 @@ func _build_roof(root: Node3D, center: Vector3, w: float, d: float, top: float, 
 				_box(root, Vector3(center.x + side * half * 0.5, top + rise * 0.5, center.z), Vector3(slope, 0.11, d + 0.3), roof_mat, "Roof", Vector3(0, 0, -ang * side))
 		"hip":
 			_cyl(root, Vector3(center.x, top + 0.45, center.z), 0.02, maxf(w, d) * 0.72, 0.9, roof_mat, Vector3(0, PI * 0.25, 0))
-			_box(root, Vector3(center.x, top + 0.08, center.z), Vector3(w + 0.2, 0.16, d + 0.2), trim, "Eave")
 		_:
 			_box(root, Vector3(center.x, top + 0.09, center.z), Vector3(w + 0.24, 0.18, d + 0.24), roof_mat, "Roof")
 			# low parapet so flat roofs still read as buildings from above
@@ -383,8 +675,84 @@ func _roof_details(root: Node3D, center: Vector3, w: float, d: float, top: float
 	_cyl(root, Vector3(center.x - w * 0.34, top + 0.5, center.z + d * 0.2), 0.08, 0.08, 0.7, metal)
 
 
-func _build_openings(root: Node3D, b: Building, center: Vector3, w: float, d: float, h: float, trim: Material) -> void:
-	var front_z := center.z + d * 0.5 + 0.01
+func _door_side(b: Building) -> String:
+	# Door coordinates are simulation tiles. Resolve which lot edge the entrance
+	# belongs to; two farms and the northern houses intentionally face -Z.
+	var px := float(b.door.x) + 0.5
+	var pz := float(b.door.y) + 0.5
+	var r := b.zone
+	var distances := {
+		"west": absf(px - float(r.position.x)),
+		"east": absf(px - float(r.end.x)),
+		"north": absf(pz - float(r.position.y)),
+		"south": absf(pz - float(r.end.y))
+	}
+	var side := "south"
+	var best := INF
+	for key in ["west", "east", "north", "south"]:
+		var distance := float(distances[key])
+		if distance < best:
+			best = distance
+			side = key
+	return "north" if side == "north" else "south"
+
+
+func _build_facade_walls(root: Node3D, center: Vector3, w: float, d: float, h: float, wall: Material, door_x: float, door_side: String) -> void:
+	# The previous single BoxMesh filled the entire front plane. The "door" was
+	# merely another box pasted onto that wall, so it could never read as an opening.
+	# Build four real wall runs and leave a human-sized aperture on the +Z/front side.
+	var thickness := 0.18
+	var door_width := clampf(w * 0.19, 0.82, 1.12)
+	var door_height := minf(2.12, h * 0.82)
+	var front_z := center.z + d * 0.5 - thickness * 0.5 if door_side == "south" else center.z - d * 0.5 + thickness * 0.5
+	var back_z := center.z - d * 0.5 + thickness * 0.5 if door_side == "south" else center.z + d * 0.5 - thickness * 0.5
+	var side_width := maxf(0.1, w - thickness * 2.0)
+	# Back and side walls remain continuous.
+	_box(root, Vector3(center.x, h * 0.5 + 0.14, back_z), Vector3(side_width, h, thickness), wall, "BackWall")
+	for side in [-1.0, 1.0]:
+		_box(root, Vector3(center.x + side * (w * 0.5 - thickness * 0.5), h * 0.5 + 0.14, center.z), Vector3(thickness, h, d), wall, "SideWall")
+	# Front wall: left pier, right pier and lintel above the doorway.
+	var pier_width := maxf(0.08, (w - door_width) * 0.5)
+	var left_x := door_x - (door_width * 0.5 + pier_width * 0.5)
+	var right_x := door_x + (door_width * 0.5 + pier_width * 0.5)
+	_box(root, Vector3(left_x, h * 0.5 + 0.14, front_z), Vector3(pier_width, h, thickness), wall, "FrontWallLeft")
+	_box(root, Vector3(right_x, h * 0.5 + 0.14, front_z), Vector3(pier_width, h, thickness), wall, "FrontWallRight")
+	var lintel_height := maxf(0.18, h - door_height)
+	_box(root, Vector3(door_x, door_height + lintel_height * 0.5 + 0.14, front_z), Vector3(door_width, lintel_height, thickness), wall, "DoorLintel")
+
+
+func _build_door_assembly(root: Node3D, center: Vector3, w: float, d: float, h: float, trim: Material, door_x: float, door_side: String) -> void:
+	var door_root := Node3D.new()
+	door_root.name = "DoorAssembly"
+	root.add_child(door_root)
+	var was_collecting := _collecting_building_materials
+	_collecting_building_materials = false
+	var door_width := clampf(w * 0.19, 0.82, 1.12)
+	var door_height := minf(2.12, h * 0.82)
+	var front_z := center.z + d * 0.5 + 0.015 if door_side == "south" else center.z - d * 0.5 - 0.015
+	var frame := _mat("#5f4634", 0.88)
+	var wood := _surface_mat("#80563b", "wood", 0.88)
+	var inset := _mat("#50392f", 0.92)
+	var brass := _mat("#d9b66c", 0.55, 0.35)
+	var leaf_width := door_width * 0.84
+	# Dark recessed reveal gives the aperture visible depth even when the shell is open.
+	_box(door_root, Vector3(door_x, door_height * 0.5 + 0.14, front_z - 0.045), Vector3(door_width * 0.94, door_height * 0.96, 0.035), inset, "DoorRecess")
+	_box(door_root, Vector3(door_x - door_width * 0.5 + 0.055, door_height * 0.5 + 0.14, front_z + 0.005), Vector3(0.11, door_height + 0.10, 0.12), frame, "DoorJambLeft")
+	_box(door_root, Vector3(door_x + door_width * 0.5 - 0.055, door_height * 0.5 + 0.14, front_z + 0.005), Vector3(0.11, door_height + 0.10, 0.12), frame, "DoorJambRight")
+	_box(door_root, Vector3(door_x, door_height + 0.19, front_z + 0.005), Vector3(door_width + 0.08, 0.14, 0.12), frame, "DoorHeader")
+	_box(door_root, Vector3(door_x, door_height * 0.48 + 0.14, front_z + 0.045), Vector3(leaf_width, door_height * 0.90, 0.055), wood, "DoorLeaf")
+	# Recessed upper panel and lower kick panel make the door legible at the default camera distance.
+	_box(door_root, Vector3(door_x, door_height * 0.69 + 0.14, front_z + 0.078), Vector3(leaf_width * 0.68, door_height * 0.30, 0.018), frame, "DoorUpperPanel")
+	_box(door_root, Vector3(door_x, door_height * 0.25 + 0.14, front_z + 0.078), Vector3(leaf_width * 0.68, door_height * 0.25, 0.018), frame, "DoorLowerPanel")
+	_box(door_root, Vector3(door_x + leaf_width * 0.32, door_height * 0.48 + 0.14, front_z + 0.10), Vector3(0.045, 0.045, 0.035), brass, "DoorHandle")
+	# A shallow stone threshold is part of the doorway, not the cutaway shell.
+	_box(door_root, Vector3(door_x, 0.19, front_z + 0.10), Vector3(door_width + 0.22, 0.16, 0.42), trim, "DoorThreshold")
+	_flush_batch(door_root)
+	_collecting_building_materials = was_collecting
+
+
+func _build_openings(root: Node3D, b: Building, center: Vector3, w: float, d: float, h: float, trim: Material, door_x: float, door_side: String) -> void:
+	var front_z := center.z + d * 0.5 + 0.01 if door_side == "south" else center.z - d * 0.5 - 0.01
 	var rows := 1 if h < 3.2 else 2
 	var shutter := _mat("#8f7f6a", 0.95)
 	for row in rows:
@@ -399,25 +767,29 @@ func _build_openings(root: Node3D, b: Building, center: Vector3, w: float, d: fl
 			var wz: float = center.z + float(sx) * d * 0.27
 			_box(root, Vector3(center.x + w * 0.5 + 0.01, wy, wz), Vector3(0.04, 0.52, 0.46), trim, "WindowFrameSide")
 			_box(root, Vector3(center.x + w * 0.5 + 0.03, wy, wz), Vector3(0.05, 0.42, 0.36), _glass, "WindowSide")
-	# porch: two posts and a little canopy read at any zoom
+	# Porch details are scaled to the free margin between facade and lot boundary.
+	var porch_depth := WorldScale.bounded_front_extension(float(b.zone.size.y), d, 0.28)
+	var porch_direction := 1.0 if door_side == "south" else -1.0
+	var porch_z := front_z + porch_direction * porch_depth * 0.45
+	var porch_width := minf(1.5, w * 0.72)
 	for sx in [-1.0, 1.0]:
-		_box(root, Vector3(center.x + sx * 0.62, h * 0.26, front_z + 0.42), Vector3(0.09, h * 0.5, 0.09), trim, "PorchPost")
-	_box(root, Vector3(center.x, h * 0.52, front_z + 0.45), Vector3(1.5, 0.1, 0.8), trim, "PorchRoof")
-	_box(root, Vector3(center.x, h * 0.34, front_z + 0.01), Vector3(0.5, h * 0.62, 0.06), trim, "Door")
-	_box(root, Vector3(center.x + 0.13, h * 0.36, front_z + 0.05), Vector3(0.06, 0.06, 0.03), _mat("#d8c27a", 0.6), "Handle")
-	_box(root, Vector3(center.x, 0.16, front_z + 0.14), Vector3(0.75, 0.12, 0.3), trim, "Step")
+		_box(root, Vector3(door_x + sx * porch_width * 0.42, h * 0.26, porch_z), Vector3(0.07, h * 0.5, 0.07), trim, "PorchPost")
+	_box(root, Vector3(door_x, h * 0.52, porch_z), Vector3(porch_width, 0.1, maxf(0.06, porch_depth * 0.88)), trim, "PorchRoof")
+	_box(root, Vector3(door_x, 0.16, porch_z), Vector3(minf(0.9, w * 0.5), 0.12, maxf(0.06, porch_depth * 0.72)), trim, "Step")
 	var hedge := _mat("#5f8a5c", 0.98)
 	for sx in [-1.0, 1.0]:
-		_box(root, Vector3(center.x + sx * w * 0.4, 0.22, front_z + 0.2), Vector3(0.7, 0.34, 0.3), hedge, "Hedge")
+		_box(root, Vector3(center.x + sx * w * 0.4, 0.22, front_z + porch_direction * porch_depth * 0.30), Vector3(minf(0.42, w * 0.18), 0.30, minf(0.16, porch_depth * 0.35)), hedge, "Hedge")
 
 
 func _build_feature(root: Node3D, b: Building, center: Vector3, w: float, d: float, h: float, st: Dictionary, trim: Material) -> void:
 	var front_z := center.z + d * 0.5 + 0.02
 	match str(st.get("feature", "")):
 		"awning":
-			_box(root, Vector3(center.x, h * 0.72, front_z + 0.34), Vector3(w * 0.78, 0.08, 0.68), _mat("#d9a05b", 0.85), "Awning", Vector3(-0.24, 0, 0))
+			var awning_depth := WorldScale.bounded_front_extension(float(b.zone.size.y), d, 0.30)
+			var awning_z := front_z + awning_depth * 0.45
+			_box(root, Vector3(center.x, h * 0.72, awning_z), Vector3(w * 0.78, 0.08, maxf(0.06, awning_depth * 0.88)), _mat("#d9a05b", 0.85), "Awning", Vector3(-0.16, 0, 0))
 			for sx in [-1.0, 1.0]:
-				_box(root, Vector3(center.x + sx * w * 0.36, h * 0.36, front_z + 0.6), Vector3(0.06, h * 0.72, 0.06), trim, "Post")
+				_box(root, Vector3(center.x + sx * w * 0.36, h * 0.36, front_z + awning_depth * 0.78), Vector3(0.06, h * 0.72, 0.06), trim, "Post")
 			_box(root, Vector3(center.x, h * 0.95, front_z), Vector3(w * 0.5, 0.24, 0.06), _mat("#3f5a55", 0.8), "Sign")
 		"chimney":
 			_box(root, Vector3(center.x + w * 0.24, h + 0.8, center.z - d * 0.18), Vector3(0.24, 0.9, 0.24), trim, "Chimney")
@@ -429,9 +801,11 @@ func _build_feature(root: Node3D, b: Building, center: Vector3, w: float, d: flo
 			_cyl(root, Vector3(center.x, h * 0.82, front_z + 0.04), 0.26, 0.26, 0.06, _mat("#f4efe0", 0.7), Vector3(PI * 0.5, 0, 0))
 			_box(root, Vector3(center.x, h * 0.82, front_z + 0.08), Vector3(0.03, 0.18, 0.02), trim, "ClockHand")
 		"columns":
+			var portico_depth := WorldScale.bounded_front_extension(float(b.zone.size.y), d, 0.24)
+			var column_z := front_z + minf(portico_depth * 0.45, maxf(0.0, portico_depth - 0.12))
 			for sx in [-1.0, -0.35, 0.35, 1.0]:
-				_cyl(root, Vector3(center.x + sx * w * 0.38, h * 0.45, front_z + 0.22), 0.09, 0.11, h * 0.9, _mat("#efe7d4", 0.9))
-			_box(root, Vector3(center.x, h * 0.92, front_z + 0.22), Vector3(w * 0.95, 0.18, 0.4), trim, "Portico")
+				_cyl(root, Vector3(center.x + sx * w * 0.38, h * 0.45, column_z), 0.09, 0.11, h * 0.9, _mat("#efe7d4", 0.9))
+			_box(root, Vector3(center.x, h * 0.92, front_z + portico_depth * 0.55), Vector3(w * 0.95, 0.18, maxf(0.06, portico_depth * 0.9)), trim, "Portico")
 		"cross":
 			_box(root, Vector3(center.x, h * 0.78, front_z), Vector3(0.55, 0.16, 0.05), _mat("#c85a5a", 0.7), "CrossH")
 			_box(root, Vector3(center.x, h * 0.78, front_z), Vector3(0.16, 0.55, 0.05), _mat("#c85a5a", 0.7), "CrossV")
@@ -525,6 +899,20 @@ func _furnish(root: Node3D, center: Vector3, w: float, d: float, kind: String, w
 			for k in 3:
 				_box(root, Vector3(center.x - w * 0.3 + float(k) * w * 0.3, 0.42, center.z + d * 0.2), Vector3(0.7, 0.5, 0.7), _mat("#cdb06a", 0.95), "Hay")
 			_box(root, Vector3(center.x, 0.34, center.z - d * 0.25), Vector3(w * 0.6, 0.24, 0.5), wood, "Trough")
+	# a seat wherever the station table puts someone down on a chair (desks, library aisles, class rows ...)
+	for ch in Stations.chairs(kind):
+		_box(root, Vector3(center.x + float(ch[0]) * w, 0.30, center.z + float(ch[1]) * d), Vector3(0.28, 0.26, 0.28), dark, "Chair")
+
+
+static func open_space_bench_positions(zone: Rect2i) -> Array[Vector2]:
+	# Keep the full bench footprint inside the lot; park/plaza lots are only 5-6 tiles deep.
+	var max_x := maxf(0.0, float(zone.size.x) * 0.5 - 0.55)
+	var max_z := maxf(0.0, float(zone.size.y) * 0.5 - 0.55)
+	var positions: Array[Vector2] = []
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + 0.4
+		positions.append(Vector2(cos(a) * max_x, sin(a) * max_z))
+	return positions
 
 
 func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
@@ -534,33 +922,74 @@ func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
 	_cyl(root, center + Vector3(0, 0.2, 0), 1.2, 1.3, 0.4, stone)
 	_cyl(root, center + Vector3(0, 0.42, 0), 1.05, 1.05, 0.08, _mat("#78b8c4", 0.25, 0.1))
 	_cyl(root, center + Vector3(0, 0.82, 0), 0.14, 0.22, 0.75, stone)
-	for k in 4:
-		var a := TAU * float(k) / 4.0 + 0.4
-		_box(root, center + Vector3(cos(a) * 2.6, 0.28, sin(a) * 2.6), Vector3(0.9, 0.12, 0.34), _mat("#946b45", 0.92), "Bench")
-		_box(root, center + Vector3(cos(a) * 2.6, 0.12, sin(a) * 2.6), Vector3(0.12, 0.3, 0.3), _mat("#4b4b45", 0.95), "BenchLeg")
+	for offset in open_space_bench_positions(b.zone):
+		_box(root, center + Vector3(offset.x, 0.28, offset.y), Vector3(0.9, 0.12, 0.34), _mat("#946b45", 0.92), "Bench")
+		_box(root, center + Vector3(offset.x, 0.12, offset.y), Vector3(0.12, 0.3, 0.3), _mat("#4b4b45", 0.95), "BenchLeg")
 	_flush_batch(root)
 
 
-## Cutaway: roofs and walls fade as the camera moves in, so interiors become visible.
+## Cutaway reveals only the occupied building under the centre of the camera view.
+## Opening every occupied building at once made whole blocks disappear and left the
+## viewer looking at unrelated interiors. Opaque visibility switches avoid alpha sorting.
 func _update_cutaway() -> void:
+	if world == null or _cut.is_empty():
+		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var cp := cam.position
-	for item in _cut:
-		var center: Vector3 = item["center"]
-		var want: float = clampf((cp.distance_to(center) - 11.0) / 13.0, 0.0, 1.0)
-		if absf(want - float(item["last"])) < 0.02:
+	var occupied: Dictionary = {}
+	for citizen in world.citizen_list:
+		if not citizen.alive:
 			continue
-		item["last"] = want
+		var bid := int(citizen.act.get("building", -1))
+		if bid < 0 or not world.buildings.has(bid):
+			continue
+		var building: Building = world.buildings[bid]
+		var approaching := str(citizen.act.get("phase", "")) == "travel" and Vector2(citizen.pos).distance_to(Vector2(building.door)) <= 2.5
+		if citizen.inside or approaching:
+			occupied[bid] = true
+	var screen_center := get_viewport().get_visible_rect().size * 0.5
+	var ray_origin := cam.project_ray_origin(screen_center)
+	var ray_direction := cam.project_ray_normal(screen_center)
+	var ground_hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(ray_origin, ray_direction)
+	var focus := Vector3(world.map_size.x * 0.5, 0.0, world.map_size.y * 0.5)
+	if ground_hit is Vector3:
+		focus = ground_hit as Vector3
+	var active_index := -1
+	var nearest_distance := INF
+	var active_distance := INF
+	for i in _cut.size():
+		var item: Dictionary = _cut[i]
+		var rect: Rect2i = item["rect"]
+		var centre: Vector3 = item["center"]
+		var dx := maxf(maxf(float(rect.position.x) - focus.x, 0.0), focus.x - float(rect.end.x))
+		var dz := maxf(maxf(float(rect.position.y) - focus.z, 0.0), focus.z - float(rect.end.y))
+		var footprint_distance := Vector2(dx, dz).length()
+		if footprint_distance < nearest_distance:
+			nearest_distance = footprint_distance
+			active_index = i
+			active_distance = cam.global_position.distance_to(centre)
+		if rect.has_point(Vector2i(roundi(focus.x), roundi(focus.z))):
+			active_index = i
+			active_distance = cam.global_position.distance_to(centre)
+			break
+	var active_bid := int(_cut[active_index].get("building_id", -1)) if active_index >= 0 else -1
+	var reveal_bid := active_bid if occupied.has(active_bid) and active_distance < 25.0 and nearest_distance < 8.0 else -1
+	for item in _cut:
+		var bid := int(item.get("building_id", -1))
+		var reveal := bid == reveal_bid
+		if reveal == bool(item.get("revealed", false)):
+			continue
+		item["revealed"] = reveal
+		for node in item.get("shell", []):
+			if is_instance_valid(node):
+				(node as Node3D).visible = not reveal
 		var bulb: OmniLight3D = item.get("bulb")
-		if bulb != null:
-			bulb.visible = want < 0.85
-		var alpha := 0.10 + 0.90 * want
-		for raw in item["mats"]:
-			var m: StandardMaterial3D = raw
-			m.albedo_color.a = alpha
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED if alpha < 0.98 else BaseMaterial3D.CULL_BACK
+		if is_instance_valid(bulb):
+			bulb.visible = reveal
+		var roof_sign: Node3D = item.get("sign")
+		if is_instance_valid(roof_sign):
+			roof_sign.visible = not reveal
 
 
 var _trees: Array = []
@@ -580,14 +1009,14 @@ func _flush_trees() -> void:
 	var sh := Shader.new(); sh.code = WIND_SHADER
 	var mat := ShaderMaterial.new(); mat.shader = sh
 	var parts: Dictionary = {}   # key -> {mesh, xf: Array[Transform3D], col: Array[Color]}
-	var crowns := ["#477653", "#5b875b", "#6d925e"]
+	var crowns := ["#5f9a5a", "#79b366", "#8cc472"]
 	for item in _trees:
 		var p := Vector3(float(item["x"]) + 0.5, 0.0, float(item["y"]) + 0.5)
 		var v: int = int(item["v"])
 		var j: float = Style.hash2(int(item["x"]), int(item["y"]))
 		var sc: float = 0.85 + j * 0.35
 		var base := Basis(Vector3.UP, j * TAU).scaled(Vector3.ONE * sc)
-		_tree_part(parts, "trunk", Transform3D(base, p + Vector3(0, 0.65 * sc, 0)), Color("#72523a"))
+		_tree_part(parts, "trunk", Transform3D(base, p + Vector3(0, 0.65 * sc, 0)), Color("#8a6244"))
 		var col := Color(crowns[v % 3]).lightened(j * 0.12)
 		if v == 2:
 			for i in 2:
@@ -629,6 +1058,7 @@ var _grass: Array = []
 
 
 func _flush_grass() -> void:
+	return      # the spiky grass quads read as black shards from above; the ground is painted flat instead
 	if _grass.is_empty():
 		return
 	var sh := Shader.new()
@@ -702,23 +1132,38 @@ func _build_cars() -> void:
 		var car := Node3D.new()
 		var tint := _mat(tints[i % tints.size()], 0.5)
 		var body := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.22, 0.9)
-		body.mesh = bm; body.material_override = tint; body.position.y = 0.2
+		var bm := BoxMesh.new(); bm.size = WorldScale.VEHICLE_BODY_SIZE
+		body.mesh = bm; body.material_override = tint; body.position.y = WorldScale.VEHICLE_BODY_CENTER_Y
 		var cab := MeshInstance3D.new()
-		var cm := BoxMesh.new(); cm.size = Vector3(0.42, 0.2, 0.45)
-		cab.mesh = cm; cab.material_override = _mat("#cfe6ea", 0.2); cab.position = Vector3(0, 0.4, -0.05)
+		var cm := BoxMesh.new(); cm.size = WorldScale.VEHICLE_CAB_SIZE
+		cab.mesh = cm; cab.material_override = _mat("#b9d5dc", 0.24); cab.position = WorldScale.VEHICLE_CAB_CENTER
 		car.add_child(body); car.add_child(cab)
-		for sx in [-0.26, 0.26]:
-			for sz in [-0.28, 0.28]:
+		# Headlights and rear lamps make the vehicle orientation legible without costly lights.
+		for sx in [-1.0, 1.0]:
+			var headlamp := MeshInstance3D.new()
+			var hm := BoxMesh.new(); hm.size = Vector3(0.12, 0.07, 0.035)
+			headlamp.mesh = hm; headlamp.material_override = _mat("#fff0bd", 0.35)
+			headlamp.position = Vector3(0.24 * sx, 0.27, 0.87)
+			car.add_child(headlamp)
+			var taillamp := MeshInstance3D.new()
+			var tm := BoxMesh.new(); tm.size = Vector3(0.11, 0.07, 0.035)
+			taillamp.mesh = tm; taillamp.material_override = _mat("#c94b45", 0.4)
+			taillamp.position = Vector3(0.24 * sx, 0.27, -0.87)
+			car.add_child(taillamp)
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
 				var wh := MeshInstance3D.new()
-				var wm := CylinderMesh.new(); wm.top_radius = 0.1; wm.bottom_radius = 0.1; wm.height = 0.08
-				wh.mesh = wm; wh.material_override = _mat("#2b2b2b"); wh.rotation.z = PI * 0.5
-				wh.position = Vector3(sx, 0.1, sz)
+				var wm := CylinderMesh.new()
+				wm.top_radius = WorldScale.VEHICLE_WHEEL_RADIUS
+				wm.bottom_radius = WorldScale.VEHICLE_WHEEL_RADIUS
+				wm.height = WorldScale.VEHICLE_WHEEL_WIDTH
+				wh.mesh = wm; wh.material_override = _mat("#25282b"); wh.rotation.z = PI * 0.5
+				wh.position = Vector3(sx * WorldScale.VEHICLE_WHEEL_X, WorldScale.VEHICLE_WHEEL_Y, sz * WorldScale.VEHICLE_WHEEL_Z)
 				car.add_child(wh)
 		add_child(car)
 		_cars.append(car)
 	_smoke = CPUParticles3D.new()
-	_smoke.position = Vector3(Traffic.CROSSING.x, 0.5, Traffic.CROSSING.y)
+	_smoke.position = Vector3(_traffic_crossing.x, 0.5, _traffic_crossing.y)
 	_smoke.amount = 24; _smoke.lifetime = 2.0; _smoke.direction = Vector3.UP; _smoke.spread = 25.0
 	_smoke.initial_velocity_min = 0.4; _smoke.initial_velocity_max = 0.8; _smoke.gravity = Vector3.ZERO
 	var sm := SphereMesh.new(); sm.radius = 0.15; sm.height = 0.3
@@ -730,11 +1175,11 @@ func _update_cars() -> void:
 	var t := float(world.tick) + alpha
 	var crash := world.tick < world.crash_until
 	for i in _cars.size():
-		var s := Traffic.car_at(i, t)
+		var s := Traffic.car_at(i, t, _traffic_lanes)
 		var p: Vector2 = s["pos"]
 		_cars[i].position = Vector3(p.x, 0.0, p.y)
 		_cars[i].rotation.y = float(s["yaw"])
-		_cars[i].visible = not (crash and p.distance_to(Traffic.CROSSING) < 1.5)
+		_cars[i].visible = not (crash and p.distance_to(_traffic_crossing) < 1.5)
 	_smoke.emitting = crash
 
 func _process(_delta: float) -> void:

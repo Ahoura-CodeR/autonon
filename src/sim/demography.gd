@@ -13,10 +13,13 @@ static func alive_count(w: World) -> int:
 
 static func daily(w: World) -> void:
 	var pop := alive_count(w)
-	var floor_n := int(w.sm("min_population"))
-	if pop < floor_n:
+	var floor_n := w.min_pop()
+	if pop < floor_n and w.valve("compensatory_migration"):
 		for i in mini(3, floor_n - pop):
 			spawn_newcomer(w)
+	if pop == 0 and int(w.totals.get("city_empty", 0)) == 0:
+		w.totals["city_empty"] = w.day()
+		w.log_event("demography_event", -1, "city_empty", "no_survivors", {"day": w.day()}, "critical")
 	var drama := int(w.counts.get("drama_points", 0))
 	var quiet := 0 if drama >= 2 else int(w.pace.get("quiet_days", 0)) + 1
 	var chaos := int(w.pace.get("chaos_days", 0)) + 1 if drama >= 10 else 0

@@ -78,6 +78,7 @@ static func interact(w: World, a: Citizen, b: Citizen, ctx: String) -> void:
 	var soc := (a.t("sociability") + b.t("sociability")) * 0.5
 	var sim := 1.0 - (absf(a.t("sociability") - b.t("sociability")) + absf(a.t("curiosity") - b.t("curiosity")) + absf(a.t("laziness") - b.t("laziness"))) / 3.0
 	var p_conflict := clampf(0.04 + 0.22 * stress + 0.10 * greed - 0.08 * gen + 0.0008 * cf - 0.0012 * trust - 0.05 * (sim - 0.5), 0.01, 0.55)
+	p_conflict = clampf(p_conflict * w.drama("conflict_mult", 1.0), 0.01, 0.75)
 	var p_positive := clampf(0.45 + 0.35 * soc + 0.25 * (sim - 0.5), 0.2, 0.92)
 	var outcome := "neutral"
 	if w.rng.randf() < p_conflict:

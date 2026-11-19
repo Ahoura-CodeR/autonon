@@ -1037,7 +1037,8 @@
     20
    ],
    "drama": 7,
-   "later": true
+   "rarity": 0.24,
+   "later": false
   },
   {
    "id": "vandalize",
@@ -1077,7 +1078,8 @@
     26
    ],
    "drama": 9,
-   "later": true
+   "rarity": 0.06,
+   "later": false
   },
   {
    "id": "murder",
@@ -1095,7 +1097,8 @@
     26
    ],
    "drama": 10,
-   "later": true
+   "rarity": 0.015,
+   "later": false
   },
   {
    "id": "arrest",
@@ -1144,7 +1147,8 @@
     19
    ],
    "drama": 6,
-   "later": true
+   "rarity": 0.08,
+   "later": false
   },
   {
    "id": "hospital_visit",

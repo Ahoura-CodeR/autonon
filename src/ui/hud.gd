@@ -716,7 +716,7 @@ func _show_overview(m: Dictionary) -> void:
 	for b in world.building_list:
 		if b.job_cap > 0:
 			_line("%s: %d/%d  wage %.2f" % [b.job_title, b.employees.size(), b.job_cap, b.wage_rate])
-	_line("Click a citizen or building to inspect.  Space pause, 1-5 speed, M sound, T story export, F12 photo mode, Q quality, C camera mode, F follow, H hide UI, P post FX, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
+	_line("Click a citizen or building to inspect.  Space pause, 1-5 speed, M sound, T story export, F12 photo mode, Q quality (Low/Medium/High), C camera mode, F follow, H hide UI, P post FX, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
 
 
 # ------------------------------------------------------------------ event feed

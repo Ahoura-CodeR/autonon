@@ -29,10 +29,14 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 	if dest == c.pos:
 		_arrive(c, w)
 		return
-	c.path = w.nav.find_path(c.pos, dest)
-	if c.path.is_empty():
+	var route := w.nav.find_path_near(c.pos, dest, 3)
+	if route.is_empty():
 		_fail(c, w, "no_route")
 		return
+	dest = route["destination"]
+	c.act["dest_x"] = dest.x
+	c.act["dest_y"] = dest.y
+	c.path = route["path"]
 	c.state = "moving"
 
 
@@ -162,10 +166,16 @@ static func move_step(c: Citizen, w: World) -> void:
 			c.act["dest_y"] = dest.y
 			c.path = w.nav.find_path(c.pos, dest)
 	if c.path.is_empty() and c.pos != dest:
-		c.path = w.nav.find_path(c.pos, dest)        # e.g. after loading a save
-		if c.path.is_empty():
+		# Re-resolve after loading a save or when a stored destination is no longer
+		# walkable. Prefer a nearby reachable tile instead of abandoning the action.
+		var route := w.nav.find_path_near(c.pos, dest, 3)
+		if route.is_empty():
 			_fail(c, w, "no_route")
 			return
+		dest = route["destination"]
+		c.act["dest_x"] = dest.x
+		c.act["dest_y"] = dest.y
+		c.path = route["path"]
 	if not c.path.is_empty():
 		c.pos = c.path.pop_front()
 	if c.path.is_empty() and ty != "help_friend":

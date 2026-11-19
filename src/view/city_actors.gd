@@ -8,6 +8,8 @@ const MODEL_PATH := "res://assets/models/citizen.glb"
 const MODELS_JSON := "res://data/models.json"
 const LABEL_TEXT := Color("#eef4ec")
 const LABEL_SELECTED := Color("#8fe3ff")
+const CITIZEN_SCALE := 1.45          # chibi proportions at this scale read from the default camera height
+const IMPORTANT_STATUS := ["in love", "angry", "fighting", "stealing", "starving", "sick"]
 
 ## Procedural character skeleton. Limb pivots sit at the joint so rotation.x swings the limb.
 class Rig extends Node3D:
@@ -26,6 +28,7 @@ class Rig extends Node3D:
 	var brow_r: MeshInstance3D
 	var face_key := ""
 	var eyes: Array = []
+	var disguise: Node3D       # hat + mask, shown while committing a crime
 	var blink_at := 0.0        # when the next blink starts
 	var blink_until := 0.0     # how long the eyes stay shut
 
@@ -40,6 +43,9 @@ var _models: Dictionary = {}
 var _rigs: Dictionary = {}
 var _fx_state: Dictionary = {}
 var _time := 0.0
+var _knock_prev: Dictionary = {}
+var _stn: Dictionary = {}          # citizen id -> {pos, yaw, pose}: where they stand inside a building right now
+var _bubble_tex: Dictionary = {}
 var _materials: Dictionary = {}
 
 
@@ -106,7 +112,9 @@ func _label(text: String, y: float, size: int, pixel: float, color: Color) -> La
 	l.text = text
 	l.font_size = size
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
+	# Keep world-space text occluded by roofs/walls. Disabling depth testing made labels
+	# appear detached from citizens and visibly float through opaque building layers.
+	l.no_depth_test = false
 	l.shaded = false
 	l.outline_size = 9
 	l.outline_modulate = Color(0.03, 0.06, 0.07, 0.95)
@@ -117,41 +125,219 @@ func _label(text: String, y: float, size: int, pixel: float, color: Color) -> La
 		l.font = f
 	return l
 
-## Status as a shape, not words: the spec asks the action be readable without reading text, and
-## Vazirmatn has no symbol glyphs, so each status is a couple of flat boxes instead of a character.
-## [offset, size] per part, built once per status change.
-const ICONS := {
-	"eating": [[Vector3.ZERO, Vector3(0.16, 0.14, 0.10)]],
-	"paid": [[Vector3.ZERO, Vector3(0.16, 0.10, 0.04)]],
-	"shopping": [[Vector3.ZERO, Vector3(0.14, 0.16, 0.10)]],
-	"talking": [[Vector3(0, 0, 0), Vector3(0.18, 0.10, 0.07)], [Vector3(0, -0.09, 0), Vector3(0.08, 0.08, 0.07)]],
-	"hanging out": [[Vector3(0, 0, 0), Vector3(0.18, 0.10, 0.07)], [Vector3(0, -0.09, 0), Vector3(0.08, 0.08, 0.07)]],
-	"helping": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.04, 0.04)], [Vector3(0, -0.02, 0), Vector3(0.04, 0.18, 0.04)]],
-	"angry": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.18, 0.05, 0.04)]],
-	"stealing": [[Vector3(0, 0.05, 0), Vector3(0.18, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.18, 0.05, 0.04)]],
-	"in love": [[Vector3(0.04, 0, 0), Vector3(0.10, 0.10, 0.06)], [Vector3(-0.04, 0.03, 0), Vector3(0.10, 0.10, 0.06)]],
-	"walking": [[Vector3(-0.04, 0, 0), Vector3(0.05, 0.20, 0.06)], [Vector3(0.05, 0, 0), Vector3(0.05, 0.20, 0.06)]],
-	"working": [[Vector3(0, 0, 0), Vector3(0.18, 0.04, 0.13)], [Vector3(0, 0.06, -0.05), Vector3(0.16, 0.10, 0.02)]],
-	"sleeping": [[Vector3.ZERO, Vector3(0.20, 0.05, 0.12)]],
-	"tired": [[Vector3.ZERO, Vector3(0.20, 0.05, 0.12)]],
-	"harvesting": [[Vector3(0, 0.04, 0), Vector3(0.05, 0.18, 0.05)], [Vector3(0, -0.08, 0), Vector3(0.13, 0.05, 0.04)]],
-	"job hunting": [[Vector3.ZERO, Vector3(0.16, 0.12, 0.02)]],
-	"delivering": [[Vector3.ZERO, Vector3(0.15, 0.16, 0.11)]],
-	"starving": [[Vector3(0, 0.04, 0), Vector3(0.16, 0.05, 0.04)], [Vector3(0, -0.05, 0), Vector3(0.06, 0.06, 0.04)]],
-	"lonely": [[Vector3(0, 0.05, 0), Vector3(0.05, 0.18, 0.05)]],
-	"sick": [[Vector3(0, 0.05, 0), Vector3(0.05, 0.18, 0.05)]],
-	"happy": [[Vector3.ZERO, Vector3(0.12, 0.12, 0.10)]],
-	"idle": [[Vector3.ZERO, Vector3(0.07, 0.07, 0.07)]],
-}
+## Status bubble: a rounded speech bubble with a small flat emblem, drawn once per status into a
+## texture and shown as a billboard. Emblems are drawn from primitives because the UI font has no symbols.
+const BUBBLE_N := 128
+const BUBBLE_K := 128.0 / 96.0
+
+func _px(img: Image, x: int, y: int, col: Color) -> void:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+		img.set_pixel(x, y, col)
 
 
-func _icon_parts(n: Node3D, status: String, col: Color) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.no_depth_test = true
-	for part in ICONS.get(status, ICONS["idle"]) as Array:
-		_box(n, part[0] as Vector3, part[1] as Vector3, mat)
+func _disc(img: Image, cx: float, cy: float, r: float, col: Color) -> void:
+	var k := BUBBLE_K
+	var rr := r * k
+	for y in range(int(cy * k - rr) - 1, int(cy * k + rr) + 2):
+		for x in range(int(cx * k - rr) - 1, int(cx * k + rr) + 2):
+			if Vector2(float(x) + 0.5 - cx * k, float(y) + 0.5 - cy * k).length() <= rr:
+				_px(img, x, y, col)
+
+
+func _ring(img: Image, cx: float, cy: float, r_out: float, r_in: float, col: Color, lower_half_only := false) -> void:
+	var k := BUBBLE_K
+	for y in range(int((cy - r_out) * k) - 1, int((cy + r_out) * k) + 2):
+		for x in range(int((cx - r_out) * k) - 1, int((cx + r_out) * k) + 2):
+			var d := Vector2(float(x) + 0.5 - cx * k, float(y) + 0.5 - cy * k).length()
+			if d <= r_out * k and d >= r_in * k and (not lower_half_only or float(y) + 0.5 >= cy * k):
+				_px(img, x, y, col)
+
+
+func _rect(img: Image, x0: float, y0: float, x1: float, y1: float, col: Color) -> void:
+	var k := BUBBLE_K
+	for y in range(int(y0 * k), int(y1 * k) + 1):
+		for x in range(int(x0 * k), int(x1 * k) + 1):
+			_px(img, x, y, col)
+
+
+func _poly(img: Image, pts: Array, col: Color) -> void:
+	var scaled := PackedVector2Array()
+	var lo := Vector2(9999, 9999)
+	var hi := Vector2(-9999, -9999)
+	for q in pts:
+		var v: Vector2 = (q as Vector2) * BUBBLE_K
+		scaled.append(v)
+		lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.y))
+		hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.y))
+	for y in range(int(lo.y) - 1, int(hi.y) + 2):
+		for x in range(int(lo.x) - 1, int(hi.x) + 2):
+			if Geometry2D.is_point_in_polygon(Vector2(float(x) + 0.5, float(y) + 0.5), scaled):
+				_px(img, x, y, col)
+
+
+func _seg(img: Image, a: Vector2, b: Vector2, thick: float, col: Color) -> void:
+	var k := BUBBLE_K
+	var pa := a * k
+	var pb := b * k
+	var t := thick * k * 0.5
+	var lo := Vector2(minf(pa.x, pb.x) - t - 1.0, minf(pa.y, pb.y) - t - 1.0)
+	var hi := Vector2(maxf(pa.x, pb.x) + t + 1.0, maxf(pa.y, pb.y) + t + 1.0)
+	for y in range(int(lo.y), int(hi.y) + 1):
+		for x in range(int(lo.x), int(hi.x) + 1):
+			var q := Vector2(float(x) + 0.5, float(y) + 0.5)
+			if q.distance_to(Geometry2D.get_closest_point_to_segment(q, pa, pb)) <= t:
+				_px(img, x, y, col)
+
+
+func _bubble_texture(status: String) -> Texture2D:
+	if _bubble_tex.has(status):
+		return _bubble_tex[status]
+	var img := Image.create(BUBBLE_N, BUBBLE_N, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var ink := Color("#2e3b38")
+	var paper := Color("#fffaf0")
+	_disc(img, 48, 44, 41, ink)
+	_poly(img, [Vector2(35, 72), Vector2(61, 72), Vector2(48, 94)], ink)
+	_disc(img, 48, 44, 36, paper)
+	_poly(img, [Vector2(40, 70), Vector2(56, 70), Vector2(48, 87)], paper)
+	var cx := 48.0
+	var cy := 44.0
+	match status:
+		"in love":
+			var pink := Color("#ff5f93")
+			_disc(img, 38, 38, 13, pink)
+			_disc(img, 58, 38, 13, pink)
+			_poly(img, [Vector2(26, 42), Vector2(70, 42), Vector2(48, 71)], pink)
+			_disc(img, 34, 34, 3.5, Color("#ffd0e0"))
+		"angry", "fighting":
+			var red := Color("#e5483b")
+			var pts: Array = []
+			for i in 16:
+				var ang := float(i) * TAU / 16.0 - PI / 2.0
+				var rad := 29.0 if i % 2 == 0 else 13.0
+				pts.append(Vector2(cx + cos(ang) * rad, cy + sin(ang) * rad))
+			_poly(img, pts, red)
+			_rect(img, 45, 32, 51, 48, paper)
+			_disc(img, 48, 55, 3.6, paper)
+		"stealing":
+			var dark := Color("#26262e")
+			_disc(img, 34, 44, 11, dark)
+			_disc(img, 62, 44, 11, dark)
+			_rect(img, 34, 33, 62, 55, dark)
+			_disc(img, 38, 43, 5, paper)
+			_disc(img, 58, 43, 5, paper)
+			_disc(img, 38, 43, 2.2, dark)
+			_disc(img, 58, 43, 2.2, dark)
+		"paid":
+			_disc(img, cx, cy, 26, Color("#d99a1a"))
+			_disc(img, cx, cy, 21, Color("#f5c342"))
+			_rect(img, 45, 32, 51, 56, Color("#d99a1a"))
+		"shopping":
+			_ring(img, cx, 38, 11, 7, Color("#8a5b30"))
+			_rect(img, 32, 40, 64, 70, Color("#c98f56"))
+			_rect(img, 32, 40, 64, 46, Color("#b07a45"))
+		"talking", "hanging out":
+			var green := Color("#37b58f")
+			_rect(img, 26, 28, 70, 56, green)
+			_disc(img, 26, 42, 14, green)
+			_disc(img, 70, 42, 14, green)
+			_poly(img, [Vector2(36, 56), Vector2(50, 56), Vector2(34, 68)], green)
+			for dx in [-12.0, 0.0, 12.0]:
+				_disc(img, cx + float(dx), 42, 3.8, paper)
+		"helping", "sick":
+			var cc := Color("#37b56a") if status == "helping" else Color("#e5483b")
+			_rect(img, 41, 24, 55, 66, cc)
+			_rect(img, 27, 38, 69, 52, cc)
+		"eating":
+			_disc(img, cx, cy, 27, Color("#e89a3c"))
+			_disc(img, cx, cy, 19, Color("#ffe2ab"))
+			_disc(img, 41, 40, 6, Color("#d9573a"))
+			_disc(img, 55, 48, 5, Color("#6fb35a"))
+		"drinking":
+			_ring(img, 66, 48, 10, 5, Color("#8a5b30"))
+			_rect(img, 30, 32, 62, 66, Color("#8a5b30"))
+			_rect(img, 33, 35, 59, 42, Color("#5b3a1e"))
+			_disc(img, 40, 26, 4, Color("#b9c4c0"))
+			_disc(img, 52, 23, 4, Color("#b9c4c0"))
+		"reading":
+			_rect(img, 24, 32, 47, 66, Color("#3b6fd8"))
+			_rect(img, 49, 32, 72, 66, Color("#5b8ff0"))
+			for yy in [40.0, 48.0, 56.0]:
+				_rect(img, 29, float(yy), 42, float(yy) + 2, paper)
+				_rect(img, 54, float(yy), 67, float(yy) + 2, paper)
+		"exercise":
+			var steel := Color("#3a3f44")
+			_rect(img, 28, 42, 68, 48, Color("#8a9296"))
+			_rect(img, 22, 30, 32, 60, steel)
+			_rect(img, 64, 30, 74, 60, steel)
+			_rect(img, 32, 35, 38, 55, Color("#e5483b"))
+			_rect(img, 58, 35, 64, 55, Color("#e5483b"))
+		"movie":
+			_poly(img, [Vector2(30, 40), Vector2(66, 40), Vector2(61, 70), Vector2(35, 70)], Color("#e5483b"))
+			_rect(img, 40, 42, 45, 68, paper)
+			_rect(img, 52, 42, 57, 68, paper)
+			for dx in [-12.0, 0.0, 12.0]:
+				_disc(img, cx + float(dx), 36, 8, Color("#ffeeb0"))
+		"working":
+			_ring(img, cx, 36, 10, 6, Color("#2c4f9e"))
+			_rect(img, 26, 38, 70, 68, Color("#3b6fd8"))
+			_rect(img, 26, 50, 70, 52, Color("#2c4f9e"))
+			_rect(img, 44, 47, 52, 55, Color("#f5c342"))
+		"sleeping", "tired":
+			var vio := Color("#7a6bd8")
+			_seg(img, Vector2(32, 30), Vector2(54, 30), 6, vio)
+			_seg(img, Vector2(54, 30), Vector2(32, 54), 6, vio)
+			_seg(img, Vector2(32, 54), Vector2(54, 54), 6, vio)
+			_seg(img, Vector2(58, 52), Vector2(70, 52), 4, vio)
+			_seg(img, Vector2(70, 52), Vector2(58, 64), 4, vio)
+			_seg(img, Vector2(58, 64), Vector2(70, 64), 4, vio)
+		"harvesting":
+			_disc(img, cx, 50, 22, Color("#5cb85c"))
+			_seg(img, Vector2(48, 28), Vector2(48, 70), 3, Color("#2f7a3a"))
+		"job hunting":
+			_ring(img, 43, 41, 19, 12, Color("#3b6fd8"))
+			_seg(img, Vector2(57, 55), Vector2(72, 70), 8, Color("#3b6fd8"))
+		"delivering":
+			_rect(img, 27, 32, 69, 68, Color("#c98f56"))
+			_rect(img, 43, 32, 53, 68, Color("#e8d2a8"))
+		"starving":
+			var red2 := Color("#e5483b")
+			_rect(img, 43, 24, 53, 56, red2)
+			_disc(img, cx, 65, 6, red2)
+		"lonely":
+			var blue := Color("#8aa0c8")
+			_disc(img, 36, 50, 12, blue)
+			_disc(img, 52, 42, 16, blue)
+			_disc(img, 64, 52, 11, blue)
+			_rect(img, 36, 50, 64, 62, blue)
+		"happy":
+			_disc(img, cx, cy, 27, Color("#ffd24a"))
+			_disc(img, 40, 38, 3.5, ink)
+			_disc(img, 56, 38, 3.5, ink)
+			_ring(img, cx, 46, 13, 9, ink, true)
+		_:
+			for dx in [-14.0, 0.0, 14.0]:
+				_disc(img, cx + float(dx), cy, 5, Color("#9aa5a1"))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_bubble_tex[status] = tex
+	return tex
+
+
+func _icon_parts(n: Node3D, status: String, _col: Color) -> void:
+	var sp := Sprite3D.new()
+	sp.texture = _bubble_texture(status)
+	sp.pixel_size = 0.0078
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
+	# Status bubbles belong to the character's render layer, not the HUD. Let building
+	# geometry occlude them until the building cutaway reveals the interior.
+	sp.no_depth_test = false
+	sp.double_sided = true
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.render_priority = 10
+	sp.position = Vector3(0, 0.45, 0)
+	n.add_child(sp)
 
 
 ## Body, head, arms and legs as separate meshes on joint pivots. Swap with a .glb when one exists.
@@ -179,60 +365,88 @@ func _make_citizen_visual(c: Citizen) -> Rig:
 	if c.age >= 55: hair = "#c9c9c9"
 	var shirt_mat:=_material(shirt); var pants_mat:=_material(pants)
 	var skin_mat:=_material(skin); var hair_mat:=_material(hair); var eye:=_material("#24282b")
-	# legs: pivot at the hip, mesh hangs below it
+	# chibi proportions: short legs, round body, a head nearly as big as the torso
+	var shoe := _material("#3b3b40")
 	for side in [-1.0, 1.0]:
 		var hip := Node3D.new()
-		hip.position = Vector3(0.075 * side, 0.44, 0.0)
+		hip.position = Vector3(0.07 * side, 0.30, 0.0)
 		rig.add_child(hip)
-		_capsule(hip, Vector3(0, -0.20, 0), 0.062, 0.40, pants_mat)
-		_box(hip, Vector3(0, -0.40, 0.035), Vector3(0.13, 0.07, 0.20), _material("#3b3b40"))
+		_capsule(hip, Vector3(0, -0.12, 0), 0.066, 0.26, pants_mat)
+		_box(hip, Vector3(0, -0.27, 0.04), Vector3(0.14, 0.07, 0.21), shoe)
 		if side < 0.0: rig.leg_l = hip
 		else: rig.leg_r = hip
-	# hips and torso
-	_box(rig, Vector3(0, 0.46, 0), Vector3(0.27, 0.14, 0.19), pants_mat)
-	rig.torso = _capsule(rig, Vector3(0, 0.64, 0), 0.140, 0.42, shirt_mat)
-	# arms: pivot at the shoulder, clear of the torso so they never sink into it
+	_box(rig, Vector3(0, 0.32, 0), Vector3(0.28, 0.12, 0.20), pants_mat)
+	rig.torso = _capsule(rig, Vector3(0, 0.46, 0), 0.15, 0.34, shirt_mat)
 	for side in [-1.0, 1.0]:
 		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.205 * side, 0.80, 0.0)
+		shoulder.position = Vector3(0.20 * side, 0.56, 0.0)
 		rig.add_child(shoulder)
-		_capsule(shoulder, Vector3(0, -0.15, 0), 0.050, 0.32, shirt_mat)
-		_sphere(shoulder, Vector3(0, -0.31, 0), 0.055, 0.11, skin_mat)
+		_capsule(shoulder, Vector3(0, -0.10, 0), 0.052, 0.22, shirt_mat)
+		_sphere(shoulder, Vector3(0, -0.215, 0), 0.058, 0.115, skin_mat)
 		if side < 0.0: rig.arm_l = shoulder
 		else:
 			rig.arm_r = shoulder
 			var anchor := Node3D.new()
-			anchor.position = Vector3(0, -0.36, 0.07)
+			anchor.position = Vector3(0, -0.26, 0.07)
 			shoulder.add_child(anchor)
 			rig.hand = anchor
-	# head on a pivot so it can turn while talking
 	var head := Node3D.new()
-	head.position = Vector3(0, 0.88, 0)
+	head.position = Vector3(0, 0.66, 0)
 	rig.add_child(head)
 	rig.head = head
 	_sphere(head, Vector3(0, 0.13, 0), 0.150, 0.32, skin_mat)
-	_sphere(head, Vector3(0, 0.22, -0.01), 0.155, 0.14, hair_mat)
-	if female:    # long hair down the back, slimmer shoulders
-		_capsule(head, Vector3(0, 0.02, -0.09), 0.10, 0.30, hair_mat)
-		rig.torso.scale = Vector3(0.88, 1.0, 0.9)
-	elif c.age < 55:
-		rig.torso.scale = Vector3(1.08, 1.0, 1.0)
-	var white := _material("#f4f4f0")
+	var hs: float = Style.hash2(c.id, 17)
+	_sphere(head, Vector3(0, 0.22, -0.01), 0.158, 0.15, hair_mat)
+	if female:
+		rig.torso.scale = Vector3(0.9, 1.0, 0.92)
+		if hs < 0.34:        # long hair
+			_capsule(head, Vector3(0, 0.04, -0.10), 0.105, 0.34, hair_mat)
+		elif hs < 0.67:      # bun + fringe
+			_sphere(head, Vector3(0, 0.37, -0.02), 0.07, 0.14, hair_mat)
+			_box(head, Vector3(0, 0.235, 0.085), Vector3(0.25, 0.05, 0.07), hair_mat)
+		else:                # ponytail with a bright tie
+			_capsule(head, Vector3(0, 0.12, -0.17), 0.045, 0.26, hair_mat)
+			_sphere(head, Vector3(0, 0.25, -0.15), 0.04, 0.08, _material("#e86a8b"))
+			_box(head, Vector3(0, 0.235, 0.085), Vector3(0.25, 0.05, 0.07), hair_mat)
+	else:
+		if c.age < 55:
+			rig.torso.scale = Vector3(1.08, 1.0, 1.0)
+		if hs < 0.4:         # side fringe
+			_box(head, Vector3(0.03, 0.238, 0.08), Vector3(0.22, 0.045, 0.07), hair_mat)
+		elif hs < 0.75:      # tuft on top
+			_cylp(head, 0.0, 0.05, 0.12, hair_mat).position = Vector3(0, 0.37, 0.0)
+		else:                # sideburns
+			for sx in [-1.0, 1.0]:
+				_box(head, Vector3(0.13 * float(sx), 0.10, 0.03), Vector3(0.03, 0.12, 0.08), hair_mat)
+	var white := _material("#f9f9f6")
+	var spark := _material("#ffffff")
+	var blush := _material("#f2a29a")
 	for sx in [-1.0, 1.0]:
-		_sphere(head, Vector3(0.055 * float(sx), 0.14, 0.12), 0.030, 0.05, white)
-		var pupil := _sphere(head, Vector3(0.055 * float(sx), 0.14, 0.145), 0.018, 0.028, eye)
+		_sphere(head, Vector3(0.058 * float(sx), 0.145, 0.115), 0.040, 0.075, white)
+		var pupil := _sphere(head, Vector3(0.058 * float(sx), 0.145, 0.150), 0.026, 0.05, eye)
 		rig.eyes.append(pupil)
-	rig.brow_l = _box(head, Vector3(-0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
-	rig.brow_r = _box(head, Vector3(0.055, 0.19, 0.135), Vector3(0.05, 0.010, 0.01), hair_mat)
+		_sphere(head, Vector3(0.058 * float(sx) + 0.008, 0.158, 0.172), 0.009, 0.012, spark)
+		_sphere(head, Vector3(0.098 * float(sx), 0.085, 0.118), 0.026, 0.02, blush)
+	rig.brow_l = _box(head, Vector3(-0.058, 0.205, 0.138), Vector3(0.05, 0.010, 0.01), hair_mat)
+	rig.brow_r = _box(head, Vector3(0.058, 0.205, 0.138), Vector3(0.05, 0.010, 0.01), hair_mat)
 	rig.mouth = _sphere(head, Vector3(0, 0.07, 0.14), 0.02, 0.03, _material("#7a3b3b"))
-	head.scale = Vector3.ONE * 1.22     # big head reads cuter at city zoom
-	var s := 0.92 + 0.20 * Style.hash2(c.id, 11)     # height variety per citizen
+	# hat + mask: only visible while the citizen is committing a crime, so a thief reads as a thief
+	var disguise := Node3D.new()
+	head.add_child(disguise)
+	var dark := _material("#26262e")
+	_cylp(disguise, 0.085, 0.10, 0.13, dark).position = Vector3(0, 0.345, 0)
+	_cylp(disguise, 0.20, 0.20, 0.018, dark).position = Vector3(0, 0.285, 0)
+	_box(disguise, Vector3(0, 0.145, 0.13), Vector3(0.27, 0.075, 0.05), _material("#1a1a1f"))
+	disguise.visible = false
+	rig.disguise = disguise
+	head.scale = Vector3.ONE * 1.7
+	var s := (0.92 + 0.20 * Style.hash2(c.id, 11)) * CITIZEN_SCALE
 	if c.age < 13:
-		s *= 0.55                                   # child: short body, oversized head
-		head.scale = Vector3.ONE * 1.9
+		s *= 0.58
+		head.scale = Vector3.ONE * 2.05
 	elif c.age < 18:
-		s *= 0.78                                   # teen
-		head.scale = Vector3.ONE * 1.45
+		s *= 0.80
+		head.scale = Vector3.ONE * 1.85
 	rig.scale = Vector3(s, s, s)
 	return rig
 
@@ -259,7 +473,7 @@ func _make_citizen(c: Citizen) -> void:
 	var rig := _make_citizen_visual(c)
 	body.add_child(rig)
 	_rigs[c.id] = rig
-	var marker:=MeshInstance3D.new(); var ring:=CylinderMesh.new(); ring.top_radius=0.31; ring.bottom_radius=0.31; ring.height=0.018; marker.mesh=ring; marker.material_override=_material("#42c9e7"); marker.position.y=0.025; marker.visible=false; body.add_child(marker)
+	var marker:=MeshInstance3D.new(); var ring:=CylinderMesh.new(); ring.top_radius=0.46; ring.bottom_radius=0.46; ring.height=0.018; marker.mesh=ring; marker.material_override=_material("#42c9e7"); marker.position.y=0.025; marker.visible=false; body.add_child(marker)
 	var beam:=MeshInstance3D.new(); var col_mesh:=CylinderMesh.new(); col_mesh.top_radius=0.03; col_mesh.bottom_radius=0.16; col_mesh.height=1.2; beam.mesh=col_mesh
 	var beam_mat:=StandardMaterial3D.new(); beam_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.albedo_color=Color(0.35,0.85,1.0,0.35); beam_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; beam_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -267,7 +481,7 @@ func _make_citizen(c: Citizen) -> void:
 	# fake AO: a soft dark disc grounds the character even without SSAO
 	var blob := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
-	disc.top_radius = 0.26; disc.bottom_radius = 0.26; disc.height = 0.01
+	disc.top_radius = 0.40; disc.bottom_radius = 0.40; disc.height = 0.01
 	blob.mesh = disc
 	var blob_mat := StandardMaterial3D.new()
 	blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -277,8 +491,8 @@ func _make_citizen(c: Citizen) -> void:
 	blob.position = Vector3(0, 0.02, 0)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(blob)
-	var name_label:=_label(c.name,1.66,44,0.010,LABEL_TEXT); body.add_child(name_label)
-	var icon:=Node3D.new(); icon.position=Vector3(0,1.42,0); body.add_child(icon)
+	var name_label:=_label(c.name,3.0,36,0.009,LABEL_TEXT); body.add_child(name_label)
+	var icon:=Node3D.new(); icon.position=Vector3(0,2.0,0); body.add_child(icon)
 	body.set_meta("marker",marker)
 	body.set_meta("beam",beam)
 	body.set_meta("name_label",name_label)
@@ -297,6 +511,8 @@ func _status_of(c: Citizen) -> Array:
 			"chat": return ["talking", Color("#8ee6c8")]
 			"bolt": return ["angry", Color("#ff8b7a")]
 			"heart": return ["in love", Color("#ff9dc4")]
+	if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
+		return _activity_status(c)
 	if c.state == "moving":
 		return ["walking", Color("#cfd8d0")]
 	match str(c.act.get("type", "")):
@@ -317,6 +533,42 @@ func _status_of(c: Citizen) -> Array:
 	if c.hunger > 65.0 and c.energy > 55.0: return ["happy", Color("#b9e59b")]
 	return ["idle", Color("#cfd8d0")]
 
+## Status for a catalogue activity, taken from its own data (class, prop, fx, pose).
+func _activity_status(c: Citizen) -> Array:
+	var d: Dictionary = Activities.get_def(str(c.act.get("aid", "")))
+	var cls := str(d.get("cls", ""))
+	var fx := str(d.get("fx", ""))
+	var prop := str(d.get("prop", ""))
+	var pose := str(d.get("pose", ""))
+	var any := Color("#ffffff")
+	if cls == "crime":
+		if pose == "fight" or fx == "star":
+			return ["fighting", any]
+		return ["stealing", any]
+	if fx == "anger":
+		return ["angry", any]
+	if fx == "heart" or prop in ["flower", "ring", "gift"]:
+		return ["in love", any]
+	match prop:
+		"cup", "glass": return ["drinking", any]
+		"book", "clipboard", "paper": return ["reading", any]
+		"dumbbell", "ball": return ["exercise", any]
+		"popcorn": return ["movie", any]
+		"laptop", "hammer", "tool", "pan", "hose", "broom", "wheel", "baton": return ["working", any]
+		"plate": return ["eating", any]
+		"money": return ["paid", any]
+		"bag", "basket": return ["shopping", any]
+		"pill": return ["helping", any]
+	match pose:
+		"exercise": return ["exercise", any]
+		"study": return ["reading", any]
+		"sleep": return ["sleeping", any]
+		"work", "cook": return ["working", any]
+		"eat": return ["eating", any]
+		"talk": return ["talking", any]
+	return ["idle", any]
+
+
 ## Which pose suits the citizen right now. Walking wins, then emote, then the current action.
 func _pose_of(c: Citizen) -> String:
 	if c.state == "moving":
@@ -328,6 +580,16 @@ func _pose_of(c: Citizen) -> String:
 			"chat", "heart": return "talk"
 			"bolt": return "talk"
 			"coin": return "idle"
+	if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
+		var ad: Dictionary = Activities.get_def(str(c.act.get("aid", "")))
+		match str(ad.get("pose", "")):
+			"sit", "study", "drive": return "sit"
+			"fight": return "fight"
+			"exercise": return "exercise"
+			"cook", "work", "shop": return "work"
+			"talk", "pray": return "talk"
+			"sleep": return "sleep"
+			"eat": return "eat"
 	match str(c.act.get("type", "")):
 		"work": return "work"
 		"eat_out": return "eat"
@@ -343,6 +605,7 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 	if rig.has_model or rig.arm_l == null:
 		return
 	var p: float = _time * 8.0 + float(c.id) * 1.7
+	rig.position.x = lerpf(rig.position.x, 0.0, minf(1.0, dt * 10.0))
 	match pose:
 		"walk":
 			_ease_x(rig.leg_l, sin(p) * 0.55, dt)
@@ -372,6 +635,39 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.arm_r, -0.35 - sin(_time * 3.4 + float(c.id)) * 0.18, dt)
 			_ease_x(rig.torso, 0.02, dt)
 			rig.position.y = 0.0
+		"sit":
+			_ease_x(rig.leg_l, -1.45, dt)
+			_ease_x(rig.leg_r, -1.45, dt)
+			_ease_x(rig.arm_l, -0.5 + sin(_time * 2.0 + float(c.id)) * 0.1, dt)
+			_ease_x(rig.arm_r, -0.7 + sin(_time * 2.6 + float(c.id)) * 0.12, dt)
+			_ease_x(rig.torso, 0.0, dt)
+			rig.position.y = lerpf(rig.position.y, -0.15, minf(1.0, dt * 6.0))
+		"fight":
+			var punch := sin(_time * 9.0 + float(c.id))
+			_ease_x(rig.leg_l, 0.25, dt)
+			_ease_x(rig.leg_r, -0.25, dt)
+			_ease_x(rig.arm_l, -1.5 + punch * 0.9, dt)
+			_ease_x(rig.arm_r, -1.5 - punch * 0.9, dt)
+			_ease_x(rig.torso, 0.18, dt)
+			rig.position.y = absf(punch) * 0.04
+			rig.position.x = sin(_time * 28.0) * 0.025
+		"exercise":
+			var rep_t := sin(_time * 4.5 + float(c.id))
+			_ease_x(rig.leg_l, 0.0, dt)
+			_ease_x(rig.leg_r, 0.0, dt)
+			_ease_x(rig.arm_l, -1.6 - rep_t * 1.0, dt)
+			_ease_x(rig.arm_r, -1.6 - rep_t * 1.0, dt)
+			_ease_x(rig.torso, 0.0, dt)
+			rig.position.y = absf(rep_t) * 0.06 - 0.03
+		"fall":
+			_ease_x(rig.leg_l, 0.35, dt)
+			_ease_x(rig.leg_r, -0.25, dt)
+			_ease_x(rig.arm_l, -2.6, dt)
+			_ease_x(rig.arm_r, -2.2, dt)
+			_ease_x(rig.torso, 0.0, dt)
+			rig.rotation.x = lerpf(rig.rotation.x, -1.5, minf(1.0, dt * 8.0))
+			rig.position.y = lerpf(rig.position.y, 0.22, minf(1.0, dt * 8.0))
+			return
 		"sleep":
 			_ease_x(rig.leg_l, 0.0, dt)
 			_ease_x(rig.leg_r, 0.0, dt)
@@ -397,24 +693,201 @@ func _face(rig: Rig, c: Citizen) -> void:
 	if rig.mouth == null or rig.face_key == c.mood_key:
 		return
 	rig.face_key = c.mood_key
-	var m := Vector3(1.0, 1.0, 0.6)      # mouth scale
+	var m := Vector3(1.8, 0.7, 0.6)      # mouth scale
 	var tilt := 0.0                      # brow roll, + = angry
-	var y := 0.07
+	var y := 0.062
 	match c.mood_key:
 		"happy", "in_love":
-			m = Vector3(2.0, 0.8, 0.6); y = 0.075
+			m = Vector3(2.6, 0.9, 0.6); y = 0.068
 		"sad", "depressed":
-			m = Vector3(1.0, 0.5, 0.6); y = 0.06; tilt = -0.35
+			m = Vector3(1.4, 0.5, 0.6); y = 0.056; tilt = -0.35
 		"angry":
-			m = Vector3(1.6, 0.4, 0.6); tilt = 0.45
+			m = Vector3(2.0, 0.45, 0.6); tilt = 0.45
 		"scared":
-			m = Vector3(1.0, 1.8, 0.6); tilt = -0.2
+			m = Vector3(1.0, 1.6, 0.6); tilt = -0.2
 		"sick":
-			m = Vector3(1.3, 0.5, 0.6); y = 0.06; tilt = -0.2
+			m = Vector3(1.6, 0.5, 0.6); y = 0.056; tilt = -0.2
 	rig.mouth.scale = m
 	rig.mouth.position.y = y
 	rig.brow_l.rotation.z = -tilt
 	rig.brow_r.rotation.z = tilt
+
+## The kind of role a citizen plays right now, before the building's layout decides the exact spot.
+func _station_role(c: Citizen, kind: String, has_partner: bool) -> String:
+	var ty := str(c.act.get("type", ""))
+	match ty:
+		"sleep": return "bed"
+		"eat", "eat_out": return "pair"
+		"buy_food", "seek_job": return "customer"
+		"work", "deliver", "restock": return "work"
+		"socialize", "help_friend": return "pair" if has_partner else "stand"
+	if ty == "activity":
+		var d: Dictionary = Activities.get_def(str(c.act.get("aid", "")))
+		if has_partner and str(d.get("cls", "")) == "social":
+			return "pair"
+		match str(d.get("pose", "")):
+			"sleep": return "bed"
+			"sit", "drive": return "pair" if has_partner else "seat"
+			"study": return "study"
+			"exercise": return "exercise"
+			"eat": return "pair"
+			"shop": return "customer"
+			"work", "cook": return "work"
+	if kind == "hospital" and c.health < 60.0:
+		return "bed"
+	return "stand"
+
+
+## Gives every citizen inside a building a spot from that building's station table. Slots are handed out in
+## citizen-id order per role so nobody shares a chair; partners always get the two sides of one table.
+func _assign_stations() -> void:
+	_stn.clear()
+	var inside: Array = []
+	for c in world.citizen_list:
+		if c.alive and c.inside:
+			var b0: Building = world.buildings.get(int(c.act.get("building", -1)))
+			if b0 != null and b0.solid_rect.has_area():
+				inside.append(c)
+	if inside.is_empty():
+		return
+	var partner_of: Dictionary = {}
+	for c in inside:
+		var tgt: int = int(c.act.get("target", -1))
+		if tgt >= 0 and tgt != c.id and world.citizens.has(tgt):
+			var o: Citizen = world.citizens[tgt]
+			if o.alive and o.inside and int(o.act.get("building", -2)) == int(c.act.get("building", -1)):
+				partner_of[c.id] = tgt
+				if not partner_of.has(tgt):
+					partner_of[tgt] = c.id
+	var units: Dictionary = {}       # "bid|role" -> unit ids (a pair is one unit)
+	var info: Dictionary = {}        # citizen id -> {bid, role, unit, kind}
+	for c in inside:
+		var bid: int = int(c.act.get("building", -1))
+		var b: Building = world.buildings[bid]
+		var kind := Stations.kind_for_type(b.type)
+		var partner: int = int(partner_of.get(c.id, -1))
+		var role := Stations.resolve(kind, _station_role(c, kind, partner >= 0))
+		var unit: int = c.id
+		if role == "pair" and partner >= 0:
+			unit = mini(c.id, partner)
+		var gk := "%d|%s" % [bid, role]
+		if not units.has(gk):
+			units[gk] = []
+		if not (units[gk] as Array).has(unit):
+			(units[gk] as Array).append(unit)
+		info[c.id] = {"bid": bid, "role": role, "unit": unit, "kind": kind, "partner": partner}
+	for gk in units:
+		(units[gk] as Array).sort()
+	for c in inside:
+		var inf: Dictionary = info[c.id]
+		var b2: Building = world.buildings[int(inf["bid"])]
+		var role2: String = str(inf["role"])
+		var layout: Dictionary = Stations.layout(str(inf["kind"]))
+		var slots: Array = layout[role2]
+		var r: Rect2i = b2.solid_rect
+		var idx: int = (units["%d|%s" % [int(inf["bid"]), role2]] as Array).find(int(inf["unit"]))
+		var slot: Array
+		if role2 == "pair":
+			var side: int = 0 if int(inf["partner"]) < 0 or c.id < int(inf["partner"]) else 1
+			if idx < slots.size():
+				var pr: Array = slots[idx]
+				slot = pr[side]
+			else:
+				# Do not wrap excess pairs onto an already occupied table. Generate
+				# deterministic overflow seats inside the room footprint instead.
+				slot = overflow_station_slot(idx, r, "sit")
+				slot[0] += -0.12 if side == 0 else 0.12
+				slot[2] = PI * 0.5 if side == 0 else -PI * 0.5
+		else:
+			slot = slots[idx] if idx < slots.size() else overflow_station_slot(idx, r, str(slots[0][3]))
+		var w := float(r.size.x) * 0.86
+		var d := float(r.size.y) * 0.86
+		var centre := Vector3(float(r.position.x) + float(r.size.x) * 0.5, 0.14, float(r.position.y) + float(r.size.y) * 0.5)
+		var yaw: float = float(slot[2])
+		if role2 in ["stand", "customer"] and int(inf["partner"]) >= 0:
+			var po: Citizen = world.citizens[int(inf["partner"])]
+			var pp := Vector3(float(po.pos.x), 0, float(po.pos.y))
+			var mp := Vector3(float(c.pos.x), 0, float(c.pos.y))
+			if pp.distance_to(mp) > 0.01:
+				yaw = atan2(pp.x - mp.x, pp.z - mp.z)
+		_stn[c.id] = {"pos": centre + Vector3(float(slot[0]) * w, float(slot[4]), float(slot[1]) * d), "yaw": yaw, "pose": str(slot[3])}
+
+
+## Deterministic extra stations for crowds larger than the authored furniture layout.
+## Coordinates use the same normalized room fractions as Stations.layout().
+static func overflow_station_slot(index: int, room: Rect2i, pose: String = "") -> Array:
+	var cols := maxi(2, int(ceil(sqrt(float(index + 1)))))
+	var rows := maxi(1, int(ceil(float(index + 1) / float(cols))))
+	var col := posmod(index, cols)
+	var row := int(index / cols)
+	var fx := ((float(col) + 0.5) / float(cols) - 0.5) * 0.72
+	var fz := ((float(row) + 0.5) / float(rows) - 0.5) * 0.72
+	var room_w := maxf(1.0, float(room.size.x) * 0.86)
+	var room_d := maxf(1.0, float(room.size.y) * 0.86)
+	var x_limit := minf(0.36, maxf(0.12, 0.43 - 0.18 / room_w))
+	var z_limit := minf(0.36, maxf(0.12, 0.43 - 0.18 / room_d))
+	return [clampf(fx, -x_limit, x_limit), clampf(fz, -z_limit, z_limit), PI, pose, 0.0]
+
+
+## Deterministic, evenly spaced visual queue around a shared building entrance.
+## Returns citizen-id -> local XZ offset; simulation positions and navigation are untouched.
+static func approach_queue_offsets(citizen_ids: Array, radius: float = 0.62) -> Dictionary:
+	var ids: Array = citizen_ids.duplicate()
+	ids.sort()
+	var offsets: Dictionary = {}
+	var count: int = ids.size()
+	for i in count:
+		# Building fronts and doors are on +Z. Keep the waiting arc outside the
+		# facade instead of placing half the queue behind the wall.
+		var t := 0.5 if count == 1 else float(i) / float(count - 1)
+		var angle := lerpf(PI * 0.15, PI * 0.85, t)
+		offsets[int(ids[i])] = Vector2(cos(angle), sin(angle)) * radius
+	return offsets
+
+
+func _criminal_act(c: Citizen) -> String:
+	if str(c.act.get("type", "")) != "activity" or str(c.act.get("phase", "")) != "do":
+		return ""
+	var d: Dictionary = Activities.get_def(str(c.act.get("aid", "")))
+	if str(d.get("cls", "")) == "crime":
+		return str(c.act.get("aid", ""))
+	return ""
+
+
+## Citizens inside a building used to vanish. Now they stand on its floor (walls and roof hide them until
+## the cutaway opens); two partners share a spot side by side so a date or a quarrel is actually visible.
+func _interior_pos(c: Citizen) -> Vector3:
+	var b: Building = world.buildings.get(int(c.act.get("building", -1)))
+	if b == null or not b.solid_rect.has_area():
+		return Vector3.INF
+	var r: Rect2i = b.solid_rect
+	var key: int = c.id
+	var tgt: int = int(c.act.get("target", -1))
+	var off := Vector3.ZERO
+	if tgt >= 0 and world.citizens.has(tgt):
+		var o: Citizen = world.citizens[tgt]
+		if o.alive and o.inside:
+			key = mini(c.id, tgt)
+			off = Vector3(0.32 if c.id < tgt else -0.32, 0.0, 0.0)
+	var fx: float = 0.2 + 0.6 * Style.hash2(key, 41)
+	var fz: float = 0.28 + 0.44 * Style.hash2(key, 43)
+	return Vector3(float(r.position.x) + float(r.size.x) * fx, 0.14, float(r.position.y) + float(r.size.y) * fz) + off
+
+
+func _interior_yaw(c: Citizen, ip: Vector3) -> float:
+	var tgt: int = int(c.act.get("target", -1))
+	if tgt >= 0 and world.citizens.has(tgt):
+		var o: Citizen = world.citizens[tgt]
+		if o.alive and o.inside:
+			var op := _interior_pos(o)
+			if op != Vector3.INF and (op.x != ip.x or op.z != ip.z):
+				return atan2(op.x - ip.x, op.z - ip.z)
+	var b: Building = world.buildings.get(int(c.act.get("building", -1)))
+	if b != null:
+		var r: Rect2i = b.solid_rect
+		return atan2(float(r.position.x) + float(r.size.x) * 0.5 - ip.x, float(r.position.y) + float(r.size.y) * 0.5 - ip.z)
+	return 0.0
+
 
 func update_citizens(a: float) -> void:
 	var dt := get_process_delta_time()
@@ -424,6 +897,56 @@ func update_citizens(a: float) -> void:
 	if cam != null:
 		var centre := Vector3(world.map_size.x * 0.5, 0.0, world.map_size.y * 0.5)
 		cam_dist = cam.position.distance_to(centre) - 25.0     # negative = zoomed in
+	# Victims are not stored by the simulation, so infer the staging from proximity:
+	# the nearest bystander of a mugger is knocked down, the nearest one of a brawler fights back.
+	_assign_stations()
+	# Several citizens can legitimately share a building door as their navigation
+	# destination. Give the visible approach queue deterministic staging offsets so
+	# their sprites do not collapse into one pile while waiting to enter.
+	var approach_groups: Dictionary = {}
+	for approaching in world.citizen_list:
+		if not approaching.alive or approaching.inside:
+			continue
+		if str(approaching.act.get("phase", "")) != "travel":
+			continue
+		var approach_bid := int(approaching.act.get("building", -1))
+		var approach_building: Building = world.buildings.get(approach_bid)
+		if approach_building == null or approach_bid < 0:
+			continue
+		if Vector2(approaching.pos).distance_to(Vector2(approach_building.door)) > 2.0:
+			continue
+		if not approach_groups.has(approach_bid):
+			approach_groups[approach_bid] = []
+		(approach_groups[approach_bid] as Array).append(approaching.id)
+	var approach_offsets: Dictionary = {}
+	for approach_bid in approach_groups:
+		approach_offsets.merge(approach_queue_offsets(approach_groups[approach_bid] as Array), true)
+	var knocked: Dictionary = {}
+	var brawl: Dictionary = {}
+	var look_at: Dictionary = {}
+	for c0 in world.citizen_list:
+		if not c0.alive or c0.inside:
+			continue
+		var kind0 := _criminal_act(c0)
+		if not (kind0 in ["pickpocket", "steal", "fight", "murder"]):
+			continue
+		var victim: Citizen = null
+		var best_d := 2.6
+		for o in world.citizen_list:
+			if o == c0 or not o.alive or o.inside:
+				continue
+			var dd := Vector2(o.pos).distance_to(Vector2(c0.pos))
+			if dd < best_d:
+				best_d = dd
+				victim = o
+		if victim != null:
+			look_at[c0.id] = victim.id
+			look_at[victim.id] = c0.id
+			if kind0 == "fight":
+				brawl[c0.id] = true
+				brawl[victim.id] = true
+			else:
+				knocked[victim.id] = true
 	for c in world.citizen_list:
 		if not c.alive:
 			if _nodes.has(c.id):
@@ -435,9 +958,39 @@ func update_citizens(a: float) -> void:
 		var moving: bool = c.state == "moving"
 		var dx := float(c.pos.x - c.prev_pos.x)
 		var dz := float(c.pos.y - c.prev_pos.y)
-		n.position=Vector3(p.x+0.5,absf(sin(_time*7.0+c.id))*0.035 if moving else 0.0,p.y+0.5)
+		var ground_pos := Vector3(p.x+0.5,absf(sin(_time*7.0+c.id))*0.035 if moving else 0.0,p.y+0.5)
+		if approach_offsets.has(c.id):
+			var approach_offset: Vector2 = approach_offsets[c.id]
+			ground_pos.x += approach_offset.x
+			ground_pos.z += approach_offset.y
+		var indoor_bid := int(c.act.get("building", -1)) if c.inside else -1
+		var previous_indoor_bid := int(n.get_meta("render_inside_building", -1))
+		if not c.inside or previous_indoor_bid != indoor_bid:
+			n.position = ground_pos
 		if moving and (dx != 0.0 or dz != 0.0):
 			n.rotation.y=atan2(dx,dz)
+		var ip := Vector3.INF
+		if c.inside and _stn.has(c.id):
+			var stn: Dictionary = _stn[c.id]
+			# Preserve the actor's previous rendered position on entry, then walk
+			# from the doorway to its assigned station instead of teleporting.
+			n.set_meta("render_inside_building", indoor_bid)
+			n.position = n.position.move_toward(stn["pos"] as Vector3, dt * 3.2)
+			n.rotation.y = lerp_angle(n.rotation.y, float(stn["yaw"]), minf(1.0, dt * 8.0))
+		elif c.inside:
+			n.set_meta("render_inside_building", indoor_bid)
+			ip = _interior_pos(c)
+		else:
+			n.set_meta("render_inside_building", -1)
+		if ip != Vector3.INF:
+			n.position = ip
+			n.rotation.y = lerp_angle(n.rotation.y, _interior_yaw(c, ip), minf(1.0, dt * 8.0))
+		elif look_at.has(c.id) and world.citizens.has(int(look_at[c.id])):
+			var lo: Citizen = world.citizens[int(look_at[c.id])]
+			var lx := float(lo.pos.x - c.pos.x)
+			var lz := float(lo.pos.y - c.pos.y)
+			if lx != 0.0 or lz != 0.0:
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(lx, lz), minf(1.0, dt * 10.0))
 		var selected: bool = c.id == selected_id
 		var marker: MeshInstance3D=n.get_meta("marker")
 		marker.visible=selected or c.id == hover_id
@@ -449,20 +1002,36 @@ func update_citizens(a: float) -> void:
 		name_label.visible=show_names and (selected or c.id == hover_id or cam_dist < 12.0)
 		name_label.modulate=LABEL_SELECTED if selected else LABEL_TEXT
 		var st: Array = _status_of(c)
-		var noteworthy := str(st[0]) in ["in love", "angry", "starving", "sick", "fighting", "stealing", "working", "eating"]
+		var sname := str(st[0])
 		var icon: Node3D=n.get_meta("status_icon")
-		icon.visible=show_names and (selected or noteworthy or cam_dist < 4.0)
-		var key := str(st[0]) + "|" + str(st[1])
-		if str(n.get_meta("icon_key","")) != key:      # a couple of boxes per state change, not per frame
+		icon.visible = show_names and sname != "idle" and (selected or (sname in IMPORTANT_STATUS) or (cam_dist < 20.0 and sname != "walking"))
+		if str(n.get_meta("icon_key","")) != sname:      # redraw only when the status changes
 			for old_child in icon.get_children():
 				icon.remove_child(old_child)
 				old_child.queue_free()
-			_icon_parts(icon, str(st[0]), st[1] as Color)
-			n.set_meta("icon_key", key)
+			_icon_parts(icon, sname, st[1] as Color)
+			n.set_meta("icon_key", sname)
+			icon.scale = Vector3.ONE * 0.2             # pop in
+		icon.scale = icon.scale.lerp(Vector3.ONE, minf(1.0, dt * 10.0))
+		icon.position.y = 2.0 + sin(_time * 2.4 + float(c.id)) * 0.04
 		var rig: Rig = _rigs.get(c.id)
 		if rig != null:
-			_pose(rig, c, _pose_of(c), dt)
+			var pose := _pose_of(c)
+			if knocked.has(c.id):
+				pose = "fall"
+			elif brawl.has(c.id):
+				pose = "fight"
+			elif c.inside and _stn.has(c.id):
+				var sp := str((_stn[c.id] as Dictionary)["pose"])
+				if sp == "sleep":
+					pose = "sleep"
+				elif sp != "" and pose in ["idle", "work", "talk"]:
+					pose = sp
+			_pose(rig, c, pose, dt)
 			_face(rig, c)
+			if rig.disguise != null:
+				var ca := _criminal_act(c)
+				rig.disguise.visible = ca != "" and ca != "fight"
 			var wk := _prop_kind_of(c)
 			if rig.prop_kind != wk and rig.hand != null:
 				if rig.prop != null:
@@ -484,7 +1053,12 @@ func update_citizens(a: float) -> void:
 			_fx_state[c.id] = fk
 			if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
 				_fx_burst(c, str(Activities.get_def(str(c.act.get("aid", ""))).get("fx", "")))
-		n.visible=not c.inside
+		if knocked.has(c.id) and not _knock_prev.has(c.id):
+			_fx_burst(c, "star")
+		elif _knock_prev.has(c.id) and not knocked.has(c.id) and n.has_meta("fx"):
+			(n.get_meta("fx") as CPUParticles3D).emitting = false
+		n.visible = true
+	_knock_prev = knocked
 
 func _cylp(parent: Node3D, r_top: float, r_bot: float, height: float, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -608,7 +1182,7 @@ func _fx_burst(c: Citizen, kind: String) -> void:
 		pm.vertex_color_use_as_albedo = true
 		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		p.material_override = pm
-		p.position = Vector3(0, 1.15, 0)
+		p.position = Vector3(0, 1.75, 0)
 		p.emitting = false
 		n.add_child(p)
 		n.set_meta("fx", p)
@@ -634,18 +1208,30 @@ func pm_color(p: CPUParticles3D, col: Color) -> void:
 
 
 func pick_at(p: Vector3) -> int:
-	var best:=-1; var dist:=0.48
+	var best := -1
+	var dist := 0.7
 	for c in world.citizen_list:
-		if not c.alive or c.inside: continue
-		var q:=position_of(c.id); var d:=Vector2(q.x-p.x,q.z-p.z).length()
-		if d<dist: dist=d; best=c.id
+		if not c.alive:
+			continue
+		# Use the rendered actor position for indoor and outdoor citizens alike.
+		# Previously indoor citizens were excluded, so they could not be selected
+		# even when the cutaway made them visible.
+		var q := position_of(c.id)
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d < dist:
+			dist = d
+			best = c.id
 	return best
 
 func position_of(id: int) -> Vector3:
-	var c: Citizen=world.citizens.get(id)
-	if c==null: return Vector3.ZERO
-	if c.inside and world.buildings.has(int(c.act.get("building",-1))):
-		var b: Building=world.buildings[int(c.act["building"])]
-		return Vector3(b.zone.get_center().x,0.0,b.zone.get_center().y)
-	var p:=Vector2(c.prev_pos).lerp(Vector2(c.pos),view.alpha)
-	return Vector3(p.x+0.5,0.0,p.y+0.5)
+	var c: Citizen = world.citizens.get(id)
+	if c == null:
+		return Vector3.ZERO
+	# The actual actor may be standing at a workstation, bed or table well away
+	# from the building centre. Camera follow must target that visible position.
+	if _nodes.has(id):
+		var actor := _nodes[id] as Node3D
+		if is_instance_valid(actor):
+			return actor.global_position
+	var p := Vector2(c.prev_pos).lerp(Vector2(c.pos), view.alpha)
+	return Vector3(p.x + 0.5, 0.0, p.y + 0.5)
