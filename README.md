@@ -51,26 +51,35 @@ Try other events with `--event supply_disruption | economic_downturn | layoffs |
 
 ```
 godot --headless --path . --import
-godot --headless --path . -s res://tests/run_tests.gd
+godot --headless --path . -s res://tests/run_tests.gd        # the in-process unit suite (fast)
+godot --headless --path . -s res://tests/run_all.gd          # every suite; the only number that counts
 ```
+
+`run_all.gd` runs `run_tests.gd` plus every `tests/test_*.gd` as its own child process, so a
+feature test that was never wired in still counts. It exits non-zero if any suite fails and warns
+about a suite that prints no summary line. Files in `tests/pending/` are excluded on purpose —
+they call functions that do not exist yet (see `tests/pending/README.md`).
 
 Checks: config, reachability of every door, clock, movement, need decay, 3 simulated days of actions, social links,
 event log JSONL validity, money conservation, determinism per seed, save/load round trip, crisis trigger/expiry, 7-day run.
 
 ## Where files go (`user://`)
 
-- Linux: `~/.local/share/godot/app_userdata/CIVITAS - شهر زنده/`
-- Windows: `%APPDATA%\Godot\app_userdata\CIVITAS - شهر زنده\`
-- macOS: `~/Library/Application Support/Godot/app_userdata/CIVITAS - شهر زنده/`
+- Linux: `~/.local/share/godot/app_userdata/CIVITAS/`
+- Windows: `%APPDATA%\Godot\app_userdata\CIVITAS\`
+- macOS: `~/Library/Application Support/Godot/app_userdata/CIVITAS/`
 - `saves/quicksave.json`, `logs/events_<seed>_<time>.jsonl`, `reports/*.md`
 
 ## Names
 
-- **CIVITAS — شهر زنده**: the product name. It is the window title and `config/name` in `project.godot`, and the name used on screen, in README and in `docs/RECORDING.md`.
+- **CIVITAS**: the only product name. It is `config/name` in `project.godot`, so it is also the
+  window title, and it is the brand on screen (with the Persian tagline «شهر زنده · هر شهروند، یک داستان»).
 - **Autonomous City**: the technical codename of the project (repository and design documents).
 - **RootVoid**: the maker brand (channel and visual style), not a name inside the game.
 
-Do not change `config/name` casually: it decides the `user://` folder, so saves, settings and logs would be left behind in the old one.
+`config/name` decides the `user://` folder, so renaming it leaves the old saves, settings and logs
+behind. The product has been through two names: the folder is now `CIVITAS/`; data written as
+`Autonomous City/` or `CIVITAS - شهر زنده/` is not picked up — move it under the new name if you want it.
 
 ## Architecture
 

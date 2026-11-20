@@ -1,5 +1,11 @@
 # Phase 6 — Multi-agent interaction state
 
+> **Not merged.** Nothing below exists in `src/` yet: `Actions.PAIRED_ACTIVITIES`,
+> `Actions._try_start_pair` and `Actions._attach_counter_service` are all absent.
+> `tests/pending/test_paired_interactions.gd` is the test that calls them; it is excluded from
+> `run_all.gd` until they exist. Read the rest of this file as a design note, not as a description
+> of the running build.
+
 ## Implemented
 
 - Added a shared rendezvous protocol for date, confession, kiss, gift, invite-home, marriage, and divorce. Both citizens travel to one selected venue, wait for the other participant, start with one duration, and cannot independently abandon the interaction once it has started. Only the lead commits the result; the second participant waits, preventing duplicate relationship changes or duplicate event logs.
@@ -21,5 +27,5 @@
 ## Validation
 
 - Added `tests/test_paired_interactions.gd` for synchronized starts, one-time resolution, marriage/divorce state, pair cancellation, doctor/patient provider overlays, cafe service links, and murder death resolution.
-- Updated the activity catalog count assertion to 76 activities.
+- Updated the activity catalog count assertion to 69 activities (`data/activities.json` holds 69).
 - Godot runtime execution remains unverified in this environment because no Godot executable is installed. Static structure/JSON/archive checks are performed separately; they are not substitutes for running the project in Godot.

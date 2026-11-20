@@ -1,5 +1,10 @@
 # Phase 5 — Activity, Targeting, and Animation Integrity
 
+> **Not merged.** The behaviour below was designed and written down, but it never landed in `src/`:
+> `Activities.select_target` does not exist. `tests/pending/test_activity_targeting.gd` is the test
+> that calls it; it is excluded from `run_all.gd` until the function does. Read the rest of this
+> file as a design note, not as a description of the running build.
+
 ## Scope
 
 This phase starts from the Phase 4 archive and strengthens the existing simulation/activity pipeline. It does not replace the utility AI or the procedural character rig.
