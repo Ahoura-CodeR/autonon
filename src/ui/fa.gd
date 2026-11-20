@@ -127,6 +127,7 @@ const REASONS: Dictionary = {
 	"business_distress": "درماندگی کسبوکار", "routine_and_broke": "طبق عادت و بیپولی",
 	"for_hunger_and_broke": "گرسنگی و بیپولی", "for_fun_and_broke": "تفریح و بیپولی",
 	"food": "غذا", "wage_cut": "کاهش دستمزد",
+	"for_social": "معاشرت", "unpaid_wages": "حقوق پرداختنشده",
 }
 
 # Reasons that arrive as "<prefix>_<crime>" ("police_witnessed_steal", "convicted_murder", "evidence_scam").
