@@ -1,0 +1,13 @@
+# The repo stores LF everywhere and every reader (Godot, the tests, the docs) is happy with it.
+# Without this, a Windows checkout turns the whole tree into CRLF and `git status` fills with
+# diffs that are line endings only — the trap that cost a previous session real time.
+* text=auto eol=lf
+
+# Never run an eol conversion over real binaries: a converted asset is a corrupted asset.
+*.png binary
+*.ogg binary
+*.wav binary
+*.ttf binary
+*.glb binary
+*.avi binary
+*.mp4 binary
