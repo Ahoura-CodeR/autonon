@@ -780,7 +780,7 @@
     "cafe",
     "outdoor"
    ],
-   "pose": "sit",
+   "pose": "lean_love",
    "mins": 90,
    "prop": "flower",
    "fx": "heart",
@@ -805,7 +805,7 @@
     "house",
     "market"
    ],
-   "pose": "talk",
+   "pose": "offer",
    "mins": 15,
    "prop": "gift",
    "fx": "heart",
@@ -827,7 +827,7 @@
     "cafe",
     "outdoor"
    ],
-   "pose": "talk",
+   "pose": "lean_love",
    "mins": 30,
    "prop": "flower",
    "fx": "heart",
@@ -851,7 +851,7 @@
     "outdoor",
     "cafe"
    ],
-   "pose": "talk",
+   "pose": "kiss",
    "mins": 10,
    "fx": "heart",
    "sfx": "kiss",
@@ -941,7 +941,7 @@
     "outdoor",
     "house"
    ],
-   "pose": "fight",
+   "pose": "point_argue",
    "mins": 25,
    "fx": "anger",
    "sfx": "shout",
@@ -989,7 +989,7 @@
     "cafe",
     "house"
    ],
-   "pose": "walk",
+   "pose": "sneak_grab",
    "mins": 15,
    "prop": "money",
    "fx": "coins",
@@ -1010,7 +1010,7 @@
     "market",
     "outdoor"
    ],
-   "pose": "walk",
+   "pose": "sneak_grab",
    "mins": 10,
    "prop": "money",
    "fx": "coins",
@@ -1028,7 +1028,7 @@
     "market",
     "townhall"
    ],
-   "pose": "talk",
+   "pose": "offer",
    "mins": 30,
    "prop": "paper",
    "fx": "coins",
@@ -1069,7 +1069,7 @@
     "workshop",
     "market"
    ],
-   "pose": "walk",
+   "pose": "crouch_light",
    "mins": 20,
    "prop": "match",
    "fx": "smoke",
@@ -1138,7 +1138,7 @@
     "townhall",
     "market"
    ],
-   "pose": "talk",
+   "pose": "offer",
    "mins": 20,
    "prop": "money",
    "fx": "coins",
@@ -1205,7 +1205,7 @@
     "outdoor",
     "townhall"
    ],
-   "pose": "pray",
+   "pose": "kneel_cry",
    "mins": 90,
    "prop": "flower",
    "need": {

@@ -542,6 +542,12 @@ func _activity_status(c: Citizen) -> Array:
 	var prop := str(d.get("prop", ""))
 	var pose := str(d.get("pose", ""))
 	var any := Color("#ffffff")
+	# These poses say what they mean, so they outrank the prop (a flower at a funeral is not love).
+	match pose:
+		"sneak_grab", "crouch_light": return ["stealing", any]
+		"point_argue": return ["angry", any]
+		"lean_love", "kiss": return ["in love", any]
+		"kneel_cry": return ["idle", any]
 	if cls == "crime":
 		if pose == "fight" or fx == "star":
 			return ["fighting", any]
@@ -570,6 +576,25 @@ func _activity_status(c: Citizen) -> Array:
 	return ["idle", any]
 
 
+## Every pose _pose() draws. A catalogue entry may only name one of these, or map onto one through
+## rendered_pose(); any other name silently renders as `idle` and the activity loses its look, which
+## is exactly what tests/test_poses.gd guards against.
+const POSES := ["walk", "eat", "work", "talk", "sit", "fight", "exercise", "fall", "sleep", "idle",
+	"sneak_grab", "offer", "lean_love", "kiss", "point_argue", "crouch_light", "kneel_cry"]
+
+
+## Catalogue pose name -> the pose the renderer draws. The catalogue is allowed to be finer-grained
+## than the rig (study/drive both sit down); everything else is passed through untouched.
+static func rendered_pose(catalog_pose: String) -> String:
+	match catalog_pose:
+		"sit", "study", "drive": return "sit"
+		"cook", "work", "shop": return "work"
+		"talk", "pray": return "talk"
+	if catalog_pose in POSES:
+		return catalog_pose
+	return "idle"
+
+
 ## Which pose suits the citizen right now. Walking wins, then emote, then the current action.
 func _pose_of(c: Citizen) -> String:
 	if c.state == "moving":
@@ -583,14 +608,7 @@ func _pose_of(c: Citizen) -> String:
 			"coin": return "idle"
 	if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
 		var ad: Dictionary = Activities.get_def(str(c.act.get("aid", "")))
-		match str(ad.get("pose", "")):
-			"sit", "study", "drive": return "sit"
-			"fight": return "fight"
-			"exercise": return "exercise"
-			"cook", "work", "shop": return "work"
-			"talk", "pray": return "talk"
-			"sleep": return "sleep"
-			"eat": return "eat"
+		return rendered_pose(str(ad.get("pose", "")))
 	match str(c.act.get("type", "")):
 		"work": return "work"
 		"eat_out": return "eat"
@@ -679,6 +697,74 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			rig.rotation.x = lerpf(rig.rotation.x, -1.5, minf(1.0, dt * 6.0))
 			rig.position.y = lerpf(rig.position.y, 0.24, minf(1.0, dt * 6.0))
 			return
+		"sneak_grab":
+			# Crouched, reaching low, head scanning: reads as theft from the default camera distance.
+			var scan := sin(_time * 2.2 + float(c.id))
+			_ease_x(rig.leg_l, -1.05, dt)
+			_ease_x(rig.leg_r, -0.95, dt)
+			_ease_x(rig.arm_l, -1.40 + scan * 0.10, dt)
+			_ease_x(rig.arm_r, -1.25 - scan * 0.10, dt)
+			_ease_x(rig.torso, 0.45, dt)
+			rig.position.y = lerpf(rig.position.y, -0.24, minf(1.0, dt * 7.0))
+			rig.head.rotation.z = scan * 0.24
+		"offer":
+			# Both arms straight out at chest height: gift, bribe, a paper being handed over.
+			var bob := sin(_time * 3.4 + float(c.id))
+			_ease_x(rig.leg_l, 0.05, dt)
+			_ease_x(rig.leg_r, -0.05, dt)
+			_ease_x(rig.arm_l, -1.50 + bob * 0.06, dt)
+			_ease_x(rig.arm_r, -1.44 - bob * 0.06, dt)
+			_ease_x(rig.torso, -0.10, dt)
+			rig.position.y = 0.02 + bob * 0.01
+			rig.head.rotation.z = 0.0
+		"lean_love":
+			# Whole body tilted towards the partner, one arm half raised, slow sway.
+			var sway := sin(_time * 1.5 + float(c.id))
+			_ease_x(rig.leg_l, 0.10, dt)
+			_ease_x(rig.leg_r, -0.10, dt)
+			_ease_x(rig.arm_l, -1.05 + sway * 0.08, dt)
+			_ease_x(rig.arm_r, -0.45, dt)
+			_ease_x(rig.torso, 0.28, dt)
+			rig.position.y = 0.0
+			rig.head.rotation.z = 0.14 + sway * 0.05
+		"kiss":
+			var lean := sin(_time * 1.2 + float(c.id))
+			_ease_x(rig.leg_l, 0.06, dt)
+			_ease_x(rig.leg_r, -0.06, dt)
+			_ease_x(rig.arm_l, -1.15 + lean * 0.05, dt)
+			_ease_x(rig.arm_r, -1.15 - lean * 0.05, dt)
+			_ease_x(rig.torso, 0.32, dt)
+			rig.position.y = -0.02
+			rig.head.rotation.z = 0.18
+		"point_argue":
+			# One arm jabbing forward fast, the other down, weight on the back foot: no blows thrown.
+			var jab := sin(_time * 7.5 + float(c.id))
+			_ease_x(rig.leg_l, 0.22, dt)
+			_ease_x(rig.leg_r, -0.22, dt)
+			_ease_x(rig.arm_l, -1.75 - jab * 0.25, dt)
+			_ease_x(rig.arm_r, 0.35, dt)
+			_ease_x(rig.torso, 0.24, dt)
+			rig.position.y = absf(jab) * 0.02
+			rig.position.x = sin(_time * 5.0 + float(c.id)) * 0.012
+			rig.head.rotation.z = 0.0
+		"crouch_light":
+			var flick := sin(_time * 4.0 + float(c.id))
+			_ease_x(rig.leg_l, -1.45, dt)
+			_ease_x(rig.leg_r, -1.45, dt)
+			_ease_x(rig.arm_l, -1.55 + flick * 0.08, dt)
+			_ease_x(rig.arm_r, -0.35, dt)
+			_ease_x(rig.torso, 0.46, dt)
+			rig.position.y = lerpf(rig.position.y, -0.32, minf(1.0, dt * 7.0))
+			rig.head.rotation.z = 0.0
+		"kneel_cry":
+			var rock := sin(_time * 1.1 + float(c.id))
+			_ease_x(rig.leg_l, -1.60, dt)
+			_ease_x(rig.leg_r, -1.55, dt)
+			_ease_x(rig.arm_l, -0.95 + rock * 0.05, dt)
+			_ease_x(rig.arm_r, -0.90 - rock * 0.05, dt)
+			_ease_x(rig.torso, 0.44 + rock * 0.06, dt)
+			rig.position.y = lerpf(rig.position.y, -0.28, minf(1.0, dt * 6.0))
+			rig.head.rotation.z = 0.0
 		_:
 			_ease_x(rig.leg_l, 0.0, dt)
 			_ease_x(rig.leg_r, 0.0, dt)

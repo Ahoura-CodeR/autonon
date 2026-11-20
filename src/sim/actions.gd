@@ -72,7 +72,11 @@ static func _destination(c: Citizen, w: World) -> Vector2i:
 			if b == null:
 				return c.pos
 			var adef := Activities.get_def(str(c.act.get("aid", "")))
-			if str(adef.get("pose", "")) in ["sit", "eat", "study", "talk"]:
+			# Poses that settle the citizen inside use an interior spot; the rest stop at the door.
+			# The list must keep every name the catalogue uses for those six activities, or renaming a
+			# pose silently changes the destination — and `random_spot` draws from world.rng, so the
+			# whole log for a seed would move. tests/test_poses.gd guards the catalogue side.
+			if str(adef.get("pose", "")) in ["sit", "eat", "study", "talk", "lean_love", "kiss", "offer"]:
 				return w.random_spot(b)
 			return b.door
 	if b == null:
