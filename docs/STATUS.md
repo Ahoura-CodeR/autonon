@@ -1,34 +1,53 @@
-# وضعیت تحویل (به‌روز بعد از گام ۶)
+# وضعیت تحویل (بهروز بعد از نشست اجرا و راستیآزمایی)
 
-پرامپت اصلی: `HANDOFF_PROMPT.md` (کنار این پروژه). Godot در نشست‌های قبلی نصب نبود، پس **هیچ‌کدام از تغییرهای گام ۲ تا ۶ اجرا نشده‌اند**.
+پرامپت اصلی: `HANDOFF_PROMPT.md` (کنار این پروژه)؛ پرامپت این مرحله: `HANDOFF_PROMPT_v6.md` روی دسکتاپ.
+**Godot روی این ماشین نصب است** (خلاف سندهای قبلی): `C:\Users\Ahoura\Desktop\Godot_v4.4-stable_win64_console.exe`. هر عددی که زیر آمده از خروجی همین موتور است، نه از سند.
+
+## تأییدشده با اجرا
+
+| سوئیت | نتیجه |
+|---|---|
+| `test_fa` | **۱۹ چک، ۰ خطا** (قبل: ۱ شکست و ۲۷۸ خط لاتین در خط زمانی) |
+| `test_cutaway_entry` | **۵ چک، ۰ خطا** (این چک از روز اول پاس نشده بود: تست شعاع ۰٫۳۴ میخواست، تابع ۰٫۶۲ دارد) |
+| `test_environment_decor` | **۵ چک، ۰ خطا** (سطل و باغچه در کد نبودند؛ حالا هستند) |
+| `test_lock_loan` | **۹ چک، ۰ خطا** (سیاست وام بازنویسی شد) |
+| `test_wage_bridge` | **۱۶ چک، ۰ خطا** |
 
 ## انجام شده
 - گام ۰ و ۱ (کامیت `8c8132d`): پروفایل `hardcore`، `--profile=`، `tests/test_hardcore.gd`.
-- گام ۲ (کامیت `1aaf07b`): `Economy.unlock_stalled` (وام قفل‌شکن از خزانه)، `tools/probe_economy.gd`، `tests/test_lock_loan.gd`، صادرات `export_goods_price` 3.6 به 4.5 و `export_produce_price` 1.4 به 1.8. **اندازه‌گیری نشده.**
+- گام ۲ (کامیت `1aaf07b`): `Economy.unlock_stalled` (وام قفلشکن از خزانه)، `tools/probe_economy.gd`، `tests/test_lock_loan.gd`، صادرات `export_goods_price` 3.6 به 4.5 و `export_produce_price` 1.4 به 1.8. **اندازهگیری شد** (جدول در `KNOWN_ISSUES`): تزریق ۴۸۲ → ۶۱۰ در روز و هیچ بهبودی در بیکاری/اخراج ⇒ گام ۲ مسئله را حل نکرد؛ علت واقعی بعداً پیدا و اصلاح شد.
 - گام ۳ (کامیت `0442c52`): `EventLog.load_existing` و بازسازی در `open(path, true)`، `tests/test_log_resume.gd`.
 
-- گام ۴الف: `src/ui/fa.gd` (جدول مرکزی: نام شهروندان، ساختمان‌ها، مشاغل، فعالیت‌ها، جمله‌های فید، ارقام فارسی)، `hud.gd` کامل به آن وصل شد (فید، پنل شهر، اینسپکتور، نمودار، بنر، دکمه‌ها)، `language = "fa"` روی Labelها، `tests/test_fa.gd`. اجرا نشده.
+- گام ۴الف: `src/ui/fa.gd` (جدول مرکزی: نام شهروندان، ساختمان‌ها، مشاغل، فعالیت‌ها، جمله‌های فید، ارقام فارسی)، `hud.gd` کامل به آن وصل شد (فید، پنل شهر، اینسپکتور، نمودار، بنر، دکمه‌ها)، `language = "fa"` روی Labelها، `tests/test_fa.gd`. **اجرا شد و پاس است.**
 - گام ۴ب۱: toastهای `main.gd` و نام فارسی روی سر شهروند.
 - گام ۴ج (پچ `step4c`): `Report.build` و `Director.day_md` فارسی، `arc_text` فارسی و `arc_text_raw` انگلیسی برای ابزارها، `Fa.ARC_STEPS`، `highlights.md` فارسی، دو چک تازه در `test_fa.gd`. لاگ‌های کنسول عمداً انگلیسی ماندند.
-- گام ۵ (پچ `step5`): `record.cmd` (راهنمای سرعت، پروفایل در نام خروجی)، `docs/RECORDING.md`، نوشتن `highlights.md` هنگام خروج، بخش Names در README (CIVITAS = نام محصول، Autonomous City = نام فنی، RootVoid = برند سازنده). `config/name` عمداً عوض نشد (پوشهٔ `user://`).
+- گام ۵ (پچ `step5`): `record.cmd` (راهنمای سرعت، پروفایل در نام خروجی، و حالا احترام به متغیر محیطی `GODOT`)، `docs/RECORDING.md`، نوشتن `highlights.md` هنگام خروج، بخش Names در README. `config/name` در این نشست به `CIVITAS` تغییر کرد و پوشهٔ `user://` هم منتقل شد (README توضیح میدهد).
 - گام ۶: `HANDOFF.md` و `KNOWN_ISSUES.md` با کد تطبیق داده شدند (۱۰ فعالیت `later`، پلیس وجود دارد، سن زیاد می‌شود، آیکون HUD هست، بندهای کهنهٔ highlights/۹:۱۶).
 
+## اقتصاد (اندازهگیریشده)
+
+- گام ۲ (قیمت صادرات + وام قفلشکن) تزریق را ۲۶٪ بالا برد (۴۸۲ → ۶۱۰ در روز) و **هیچکدام** از شاخصهای بیکاری/اخراج/قفل را تکان نداد ⇒ مشکل قیمت نبود.
+- علت با `tools/probe_money.gd` پیدا شد: چهار «درِ بسته» در منطق استخدام و بودجه، نه کمبود پول (جدول قبل/بعد و شرح کامل در بخش «اقتصاد» `KNOWN_ISSUES.md`). هر چهار اصلاح شد (`332b3a9`، `d129220` و کامیت بعدی).
+- در ۳۰ روز، `balanced`: اخراج از خانه ≈۱۳۹ → ≈۵۵ و بیکاری ≈۳۷٪ → ≈۲۹٪. **هدف «بیکاری < ۲۰٪» هنوز محقق نشده**؛ دلیل باقیمانده ثبت شده است: مجموع دستمزد شهر از پول ورودی بیشتر است (تغییر تعادل، نه باگ).
+- فروپاشی در `hardcore` همچنان ممکن است: خزانهٔ خالی یا رسیدن بدهی به سقف، کسبوکار را واقعاً قفل میکند.
+
 ## اولین کار روی ماشین با Godot
-```
-godot --headless --path . --import
-godot --headless --path . -s res://tests/run_all.gd
-godot --headless --path . -s res://tests/test_fa.gd
-godot --headless --path . -s res://tools/probe_economy.gd -- --days=30 --seeds=1,7,42,1337 --profiles=balanced,hardcore
-```
-خروجی probe (inj/day، drain/day، unpaid، evict، unemp، lock_days) را در `docs/KNOWN_ISSUES.md` زیر «گام ۲ اقتصاد» بنویس. برای «قبل»: `git stash` یا checkout کامیت `8c8132d` و همان probe را اجرا کن (فایل probe را کپی کن). اگر `balanced` هنوز در ۳۰ روز فرو می‌پاشد، اول `unpaid` و `lock_days` را ببین؛ بعد `rent_per_day` و `tax_rate` و `city_upkeep` در `data/config.json`.
 
-## نکته‌های فنی
-- ۲۲ فایل در `git status` فقط تفاوت پایان خط (CRLF) دارند؛ `git diff --ignore-cr-at-eol` خالی است. کامیتشان نکن.
-- در ریپو همهٔ فایل‌ها LF ذخیره‌اند؛ روی ویندوز checkout با CRLF می‌شوند. پایان خط را در کامیت عوض نکن (`git diff --stat` باید فقط خط‌های واقعاً تغییرکرده را نشان بدهد).
+```
+"C:/Users/Ahoura/Desktop/Godot_v4.4-stable_win64_console.exe" --headless --path . --import
+... -s res://tests/run_all.gd          # همهٔ سوئیتها؛ تنها عدد معتبر. حدود ۳۰ دقیقه — در پسزمینه اجرا کن
+... -s res://tools/probe_economy.gd -- --days=30 --seeds=1,7,42,1337 --profiles=balanced,hardcore
+... -s res://tools/probe_money.gd -- --days=30 --seed=7 --profile=balanced    # پول کجا جمع میشود و کدام کارفرما خالی است
+```
 
-## مانده (همه نیازمند Godot)
-- اجرای بالا؛ رفع خطاها؛ هر «Latin text» و هر کلید `Fa.missing` به `fa.gd` اضافه شود.
-- راست‌به‌چپ و تراز Labelها و پنل گزارش با چشم دیده شود.
-- ثبت نتیجهٔ probe اقتصاد در KNOWN_ISSUES («قبل» با کامیت `8c8132d`).
-- یک ضبط واقعی 1080p تا عدد حجم در `RECORDING.md` جایگزین برون‌یابی شود.
-- پرفرمنس (۱۴٫۸fps در Quality Low) و تعادل طلاق/تولد؛ جزئیات در `docs/HANDOFF.md` بند ۴.
+## نکتههای فنی
+- `.gitattributes` با `* text=auto eol=lf` اضافه شد؛ نویز CRLF/LF در `git status` تمام شده است. کامیت همیشه با `git add` مسیر مشخص.
+- `config/name` حالا `CIVITAS` است؛ پوشهٔ `user://` هم به `app_userdata/CIVITAS/` منتقل شد (دادهٔ قدیمی منتقل شد، نه پاک).
+- `run_all.gd` هر سوئیتی که خط خلاصه چاپ نکند هشدار میدهد (قبلاً بیصدا رد میشد) و فایلهای `tests/pending/` را عمداً اجرا نمیکند.
+
+## مانده
+- اجرای کامل `run_all` بعد از آخرین تغییر اقتصاد و ثبت عدد نهایی در همین سند.
+- راستبهچپ و تراز Labelها و پنل گزارش با چشم دیده شود (فقط در خود Godot).
+- یک ضبط واقعی 1080p تا عدد حجم در `RECORDING.md` جایگزین برونیابی شود.
+- پرفرمنس (۱۴–۲۰fps در Quality Low) و تعادل طلاق/تولد؛ جزئیات در `docs/HANDOFF.md` بند ۴ و `KNOWN_ISSUES.md`.
+- تصمیم صاحب پروژه: اجرای فازهای ۵ و ۶ یا ماندنشان در `tests/pending/` (فعلاً ماندن).
