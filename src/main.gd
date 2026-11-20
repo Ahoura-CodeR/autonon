@@ -15,6 +15,7 @@ var speed_index: int = 1
 var sound: SoundSystem
 const SETTINGS := "user://settings.cfg"
 var _highlights: Array = []
+var _narration: Array = []
 var accum: float = 0.0
 ## Seconds of recorded/running footage. Derived from frame delta, not wall clock: under
 ## --write-movie the wall clock ignores --fixed-fps and makes highlights.md useless for editing.
@@ -115,6 +116,7 @@ func _attach(w: World) -> void:
 	world.event_logged.connect(_on_story_event)
 	clock = 0.0
 	_highlights.clear()
+	_narration.clear()
 	camera.world_size = Vector2(world.map_size)
 	camera.fit_to_world()
 	accum = 0.0
@@ -133,7 +135,10 @@ func _on_story_event(e: Dictionary) -> void:
 	var sec := clock
 	if sc >= 5:
 		var why: String = str(e.get("reason", ""))
-		_highlights.append(Fa.digits("| %d:%02d | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, Fa.describe(e), Fa.reason(why) if why != "" else "-", sc]))
+		var line := Fa.describe(e).replace("|", "/")
+		_highlights.append(Fa.digits("| %s | %s | %s | %d |" % [Fa.video_stamp(sec), line, Fa.reason(why) if why != "" else "-", sc]))
+		_narration.append(Fa.digits("| %s | %s | %s | %d |" % [Fa.video_stamp(sec), line, Fa.event_people(e), sc]))
+		hud.show_caption(line)
 	_offer_shot(e)
 
 
@@ -196,16 +201,22 @@ func _write_story() -> void:
 		hud.toast(Fa.t("toast_arc") + Director.arc_text(ar[0]))
 
 
-## out/highlights.md: video time of every scored event, for cutting. Also written on exit, so a
-## --write-movie run (nobody presses T) still leaves the file behind.
+## out/highlights.md and out/narration.md: video time of every scored event, for cutting, plus the
+## narration sentence and the people in it. Also written on exit, so a --write-movie run (nobody
+## presses T) still leaves both files behind.
 func _write_highlights() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
-	var hf: FileAccess = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
-	if hf == null:
-		printerr("Cannot write highlights: ", error_string(FileAccess.get_open_error()))
+	_write_table("highlights", "# نکات برجسته (بذر %d)\n\n| زمان ویدیو | رویداد | دلیل | درام |\n|---|---|---|---|\n%s\n", _highlights)
+	_write_table("narration", "# روایت (بذر %d)\n\n| زمان ویدیو | روایت | شهروندان | اوج |\n|---|---|---|---|\n%s\n", _narration)
+
+
+func _write_table(name: String, tmpl: String, rows: Array) -> void:
+	var f: FileAccess = FileAccess.open("res://out/%s.md" % name, FileAccess.WRITE)
+	if f == null:
+		printerr("Cannot write ", name, ": ", error_string(FileAccess.get_open_error()))
 		return
-	hf.store_string(Fa.digits("# نکات برجسته (بذر %d)\n\n| زمان ویدیو | رویداد | دلیل | درام |\n|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)]))
-	hf.close()
+	f.store_string(Fa.digits(tmpl % [world.seed_value, "\n".join(rows)]))
+	f.close()
 
 
 func _load_settings() -> void:
@@ -391,6 +402,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toast(Fa.t("toast_shot_prev") % _shot_name(camera.step_event(-1)))
 			KEY_L:
 				hud.toast(Fa.t("toast_shot_lock") % Fa.t("on" if camera.toggle_lock() else "off"))
+			KEY_S:
+				hud.toast(Fa.t("toast_caption") % Fa.t("on" if hud.toggle_caption() else "off"))
 			KEY_ESCAPE:
 				_deselect()
 

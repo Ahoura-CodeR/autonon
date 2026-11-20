@@ -220,6 +220,7 @@ const UI: Dictionary = {
 	"toast_start": "بذر %d  ·  C دوربین، G پنل شهرداری، H پنهان کردن رابط، کلیک روی شهروند",
 	"toast_story": "داستان ذخیره شد: ", "toast_arc": "قوس داستانی: ", "toast_photo": "عکس: ",
 	"toast_shot_next": "صحنهٔ بعدی: %s", "toast_shot_prev": "صحنهٔ قبلی: %s", "toast_shot_lock": "قفل دوربین %s",
+	"toast_caption": "زیرنویس: %s",
 	"toast_report": "گزارش ذخیره شد: ", "toast_sound": "صدا: %s", "toast_quality": "کیفیت تصویر: %s",
 	"toast_camera": "دوربین: %s", "toast_dof": "عمق میدان: %s", "toast_postfx": "افکت تصویر: %s",
 	"toast_dof_needs": "عمق میدان به رندرر Forward+ نیاز دارد",
@@ -231,7 +232,7 @@ const UI: Dictionary = {
 	"quality_Low": "کم", "quality_Medium": "متوسط", "quality_High": "زیاد",
 	"mode_Free": "آزاد", "mode_Follow": "دنبال‌کردن", "mode_Orbit": "چرخشی", "mode_Director": "کارگردان",
 	"city_empty_toast": "شهر خالی شد",
-	"help": "برای بررسی روی شهروند یا ساختمان کلیک کن. Space توقف، ۱ تا ۵ سرعت، M صدا، T خروجی داستان، F12 حالت عکس، Q کیفیت (کم/متوسط/زیاد)، C حالت دوربین، F دنبال کردن، H پنهان کردن رابط، P افکت تصویر، V عمق میدان، F5 ذخیره، F9 بارگذاری، Tab نمودارها، E بحران، R گزارش، N نام‌ها، J صحنهٔ بعدی، K صحنهٔ قبلی، L قفل دوربین، چرخ ماوس زوم، کشیدن با راست‌کلیک جابه‌جایی.",
+	"help": "برای بررسی روی شهروند یا ساختمان کلیک کن. Space توقف، ۱ تا ۵ سرعت، M صدا، T خروجی داستان، F12 حالت عکس، Q کیفیت (کم/متوسط/زیاد)، C حالت دوربین، F دنبال کردن، H پنهان کردن رابط، P افکت تصویر، V عمق میدان، F5 ذخیره، F9 بارگذاری، Tab نمودارها، E بحران، R گزارش، N نام‌ها، J صحنهٔ بعدی، K صحنهٔ قبلی، L قفل دوربین، S زیرنویس، چرخ ماوس زوم، کشیدن با راست‌کلیک جابه‌جایی.",
 }
 
 
@@ -315,6 +316,13 @@ static func event_label(k: String) -> String:
 	return _lookup("event_labels", EVENT_LABELS, k)
 
 
+## Video time as M:SS for the narration and highlights tables. The caller passes the frame clock
+## (main.clock), which is real seconds of footage and already accounts for the sim speed.
+static func video_stamp(sec: float) -> String:
+	var t := int(maxf(sec, 0.0))
+	return digits("%d:%02d" % [t / 60, t % 60])
+
+
 # The non-activity events the director camera can cut to (titles for the J/K toasts).
 const SHOT_LABELS: Dictionary = {
 	"building_fire": "آتش‌سوزی ساختمان", "arrested": "بازداشت", "trial_verdict": "حکم دادگاه",
@@ -382,6 +390,28 @@ static func news_line(subject: String, kind: String, wrong: bool) -> String:
 	if not NEWS.has(kind):
 		_miss("news", kind)
 	return ("؟ " if wrong else "") + body
+
+
+## The people a logged event is about, for the narration table: the actor first, then whoever the
+## details name. A building event has no actor, so it falls back to the place it happened in.
+static func event_people(e: Dictionary) -> String:
+	var names: Array = []
+	var who := str(e.get("actor_name", ""))
+	if who != "":
+		names.append(person(who))
+	var d: Dictionary = e.get("details", {})
+	for k in ["with", "partner", "recipient", "victim", "suspect", "judge"]:
+		if d.has(k):
+			var p := person(str(d[k]))
+			if p != "" and not names.has(p):
+				names.append(p)
+	if names.is_empty():
+		for k in ["place", "building"]:
+			var raw := str(d.get(k, ""))
+			if raw != "" and raw != "-":
+				names.append(place(raw))
+				break
+	return "، ".join(names)
 
 
 ## One sentence for the live feed, the day card and toasts. Unknown actions fall back to the raw

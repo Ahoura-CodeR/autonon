@@ -32,6 +32,10 @@ var day_card: PanelContainer
 var day_card_box: VBoxContainer
 var _day_highlights: Array = []
 var banner: Label
+## One-line subtitle for whatever the camera is looking at (phase 5). Off with S.
+var caption: Label
+var caption_on := true
+var _caption_left := 0.0
 var selected_citizen: int = -1
 var selected_building: int = -1
 var _timer: Timer
@@ -59,6 +63,7 @@ func _ready() -> void:
 	_build_city_panel()
 	_build_day_card()
 	_build_toasts()
+	_build_caption()
 	root.resized.connect(_layout)
 	_layout.call_deferred()
 	_timer = Timer.new()
@@ -84,6 +89,58 @@ func _layout() -> void:
 	_feed_panel.offset_right = sz.x - 14 if portrait else 350
 	_ctrl_bar.offset_left = -sz.x * 0.5 + 14 if portrait else -370
 	_ctrl_bar.offset_right = sz.x * 0.5 - 14 if portrait else 370
+	if caption != null:
+		var r := caption_rect(sz)
+		caption.position = r.position
+		caption.size = r.size
+		caption.add_theme_font_size_override("font_size", 18 if portrait else 22)
+
+
+## Where the subtitle sits: centred just above the control bar, which is anchored to the bottom edge
+## (-76 to -14) in both formats. Portrait gets wider side margins and smaller type because the same
+## sentence has far less room across a 9:16 frame. Pure so the test can check both formats.
+static func caption_rect(sz: Vector2) -> Rect2:
+	var portrait := sz.x < sz.y * 1.2
+	var margin := sz.x * 0.18 if portrait else sz.x * 0.1
+	var height := 64.0 if portrait else 52.0
+	return Rect2(margin, sz.y - 84.0 - height, sz.x - margin * 2.0, height)
+
+
+func _build_caption() -> void:
+	caption = UiTheme.label("", 22, UiTheme.TEXT)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caption.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	caption.add_theme_constant_override("outline_size", 6)
+	caption.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	caption.visible = false
+	root.add_child(caption)
+
+
+## Show one line of narration under the shot. `seconds` is how long it stays up.
+func show_caption(text: String, seconds: float = 6.0) -> void:
+	if caption == null or text.strip_edges() == "":
+		return
+	caption.text = text
+	caption.visible = caption_on
+	_caption_left = seconds
+
+
+func toggle_caption() -> bool:
+	caption_on = not caption_on
+	if caption != null and not caption_on:
+		caption.visible = false
+	return caption_on
+
+
+func _process(delta: float) -> void:
+	if _caption_left <= 0.0:
+		return
+	_caption_left -= delta
+	if _caption_left <= 0.0 and caption != null:
+		caption.visible = false
 
 
 func set_world(w: World) -> void:
