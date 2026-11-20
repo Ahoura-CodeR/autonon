@@ -30,7 +30,8 @@ REM ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
 REM Point this at your Godot 4.4 executable, or leave "godot" if it is on PATH.
-set GODOT="C:\Users\Ahoura\Desktop\Godot_v4.4-stable_win64.exe"
+REM Set GODOT=... in your own environment to override without editing this file.
+if not defined GODOT set GODOT="C:\Users\Ahoura\Desktop\Godot_v4.4-stable_win64.exe"
 
 set MODE=%1
 if "%MODE%"=="" set MODE=h

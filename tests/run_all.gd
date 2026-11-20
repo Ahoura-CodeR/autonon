@@ -22,8 +22,11 @@ func _init() -> void:
 		var spoke := false
 		for line in text.split("\n"):
 			if line.contains("FAIL") or line.contains("== "):
-				spoke = true
 				print("    ", line.strip_edges())
+			# Suites summarise in different words ("RESULT: 16 checks, 0 failures", "PASS ...",
+			# "failures: 0"); any of them means the suite really ran.
+			if line.contains("PASS") or line.contains("FAIL") or line.contains("checks") or line.contains("failures"):
+				spoke = true
 		if not spoke:
 			# A suite that prints no summary can hide a silent no-op, so name it instead of passing it.
 			quiet.append(s)
