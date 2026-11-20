@@ -219,6 +219,7 @@ const UI: Dictionary = {
 	"town_hall_note": "خزانه حقوق کارمندان و کارهای عمومی را می‌پردازد؛ از اجاره و مالیات فروش پر می‌شود.",
 	"toast_start": "بذر %d  ·  C دوربین، G پنل شهرداری، H پنهان کردن رابط، کلیک روی شهروند",
 	"toast_story": "داستان ذخیره شد: ", "toast_arc": "قوس داستانی: ", "toast_photo": "عکس: ",
+	"toast_shot_next": "صحنهٔ بعدی: %s", "toast_shot_prev": "صحنهٔ قبلی: %s", "toast_shot_lock": "قفل دوربین %s",
 	"toast_report": "گزارش ذخیره شد: ", "toast_sound": "صدا: %s", "toast_quality": "کیفیت تصویر: %s",
 	"toast_camera": "دوربین: %s", "toast_dof": "عمق میدان: %s", "toast_postfx": "افکت تصویر: %s",
 	"toast_dof_needs": "عمق میدان به رندرر Forward+ نیاز دارد",
@@ -230,7 +231,7 @@ const UI: Dictionary = {
 	"quality_Low": "کم", "quality_Medium": "متوسط", "quality_High": "زیاد",
 	"mode_Free": "آزاد", "mode_Follow": "دنبال‌کردن", "mode_Orbit": "چرخشی", "mode_Director": "کارگردان",
 	"city_empty_toast": "شهر خالی شد",
-	"help": "برای بررسی روی شهروند یا ساختمان کلیک کن. Space توقف، ۱ تا ۵ سرعت، M صدا، T خروجی داستان، F12 حالت عکس، Q کیفیت (کم/متوسط/زیاد)، C حالت دوربین، F دنبال کردن، H پنهان کردن رابط، P افکت تصویر، V عمق میدان، F5 ذخیره، F9 بارگذاری، Tab نمودارها، E بحران، R گزارش، N نام‌ها، چرخ ماوس زوم، کشیدن با راست‌کلیک جابه‌جایی.",
+	"help": "برای بررسی روی شهروند یا ساختمان کلیک کن. Space توقف، ۱ تا ۵ سرعت، M صدا، T خروجی داستان، F12 حالت عکس، Q کیفیت (کم/متوسط/زیاد)، C حالت دوربین، F دنبال کردن، H پنهان کردن رابط، P افکت تصویر، V عمق میدان، F5 ذخیره، F9 بارگذاری، Tab نمودارها، E بحران، R گزارش، N نام‌ها، J صحنهٔ بعدی، K صحنهٔ قبلی، L قفل دوربین، چرخ ماوس زوم، کشیدن با راست‌کلیک جابه‌جایی.",
 }
 
 
@@ -312,6 +313,17 @@ static func item(k: String) -> String:
 
 static func event_label(k: String) -> String:
 	return _lookup("event_labels", EVENT_LABELS, k)
+
+
+# The non-activity events the director camera can cut to (titles for the J/K toasts).
+const SHOT_LABELS: Dictionary = {
+	"building_fire": "آتش‌سوزی ساختمان", "arrested": "بازداشت", "trial_verdict": "حکم دادگاه",
+	"sentenced": "محکومیت", "lost_job": "از دست دادن کار", "died": "مرگ",
+}
+
+
+static func shot_label(k: String) -> String:
+	return _lookup("shot_labels", SHOT_LABELS, k)
 
 
 static func goal(k: String) -> String:

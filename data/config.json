@@ -825,6 +825,29 @@
       ]
     }
   ],
+  "camera": {
+    "must_see": {
+      "kiss": { "w": 10, "min": 5.0, "max": 9.0, "cool": 480, "framing": "pair" },
+      "date": { "w": 9, "min": 5.0, "max": 10.0, "cool": 600, "framing": "pair" },
+      "confess_love": { "w": 9, "min": 5.0, "max": 9.0, "cool": 600, "framing": "pair" },
+      "steal": { "w": 8, "min": 4.0, "max": 7.0, "cool": 480 },
+      "pickpocket": { "w": 8, "min": 4.0, "max": 7.0, "cool": 480 },
+      "arson": { "w": 9, "min": 5.0, "max": 9.0, "cool": 720 },
+      "building_fire": { "w": 10, "min": 6.0, "max": 10.0, "cool": 720 },
+      "murder": { "w": 10, "min": 5.0, "max": 9.0, "cool": 1440, "framing": "pair" },
+      "fight": { "w": 8, "min": 4.0, "max": 8.0, "cool": 480, "framing": "pair" },
+      "argue": { "w": 7, "min": 4.0, "max": 7.0, "cool": 480, "framing": "pair" },
+      "arrested": { "w": 9, "min": 5.0, "max": 9.0, "cool": 720 },
+      "trial_verdict": { "w": 7, "min": 4.0, "max": 8.0, "cool": 1440 },
+      "sentenced": { "w": 8, "min": 5.0, "max": 9.0, "cool": 1440 },
+      "lost_job": { "w": 8, "min": 5.0, "max": 9.0, "cool": 720 },
+      "funeral": { "w": 8, "min": 6.0, "max": 10.0, "cool": 1440 },
+      "died": { "w": 10, "min": 6.0, "max": 10.0, "cool": 1440 }
+    },
+    "stale_seconds": 20.0,
+    "pair_dist": 9.0,
+    "solo_dist": 14.0
+  },
   "events": {
     "food_shortage": {
       "label": "Crop blight",

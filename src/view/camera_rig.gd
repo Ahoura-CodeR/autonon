@@ -19,6 +19,20 @@ var interest_provider: Callable = Callable()
 var world_size := Vector2(48, 32)
 var dof_enabled := false
 
+## Director shot queue (phase 4). `must_see` is filled from data/config.json: action -> weight,
+## min/max dwell in seconds, a per-citizen cooldown in sim minutes and an optional "framing".
+var must_see: Dictionary = {}
+var stale_seconds := 20.0
+
+var _queue: Array = []              # pending shots, highest weight first
+var _history: Array = []            # shots already shown, so K can step back
+var _cooldown: Dictionary = {}       # citizen id -> sim tick it may be on screen again
+var _dwell := 0.0                    # seconds left on the current shot
+var _locked := false                 # editor holds this frame until L again
+var _last_actor := -1
+var _last_action := ""
+var _shots := 0
+
 var _drag := false
 var _goal := Vector3.ZERO       # look-at target the camera is heading to
 var _look := Vector3.ZERO       # smoothed look-at target
@@ -160,6 +174,14 @@ func cut_to(p: Vector3, dist: float) -> void:
 
 
 func _director_step(delta: float) -> void:
+	if _dwell > 0.0:
+		_dwell -= delta
+		if _dwell > 0.0:
+			return                   # hold the shot for the dwell chosen when it was taken
+	if _locked:
+		return                       # the editor keeps this framing until L again
+	if not _queue.is_empty() and _take_next():
+		return
 	_shot_timer -= delta
 	if _shot_timer > 0.0:
 		return
@@ -170,9 +192,106 @@ func _director_step(delta: float) -> void:
 		focus_dist = 40.0
 		return
 	var pick: Dictionary = pts[_rng.randi() % pts.size()]
-	var p: Vector3 = pick["pos"]
-	_goal = p
+	_goal = pick["pos"]
 	focus_dist = float(pick.get("dist", 18.0))
+
+
+## Queue a logged event for the director. `pos`/`dist` are the framing main worked out; the action
+## must be listed in config.camera.must_see or it is ignored. Weight decides who waits for whom.
+func push_event(e: Dictionary, pos: Vector3, dist: float, sim_tick: int) -> bool:
+	var action := str(e.get("action", ""))
+	var spec: Dictionary = must_see.get(action, {})
+	if spec.is_empty():
+		return false
+	var actor := int(str(e.get("actor", "npc_-1")).trim_prefix("npc_"))
+	if actor >= 0 and int(_cooldown.get(actor, -999999)) > sim_tick:
+		return false                 # this citizen was on screen too recently
+	_queue.append({
+		"action": action, "pos": pos, "dist": dist, "actor": actor, "w": float(spec.get("w", 5.0)),
+		"min": float(spec.get("min", 4.0)), "max": float(spec.get("max", 8.0)),
+		"wall": Time.get_ticks_msec() / 1000.0,
+	})
+	if actor >= 0:
+		_cooldown[actor] = sim_tick + int(spec.get("cool", 0))
+	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["w"]) > float(b["w"]))
+	return true
+
+
+## Editor override: J steps forward through the queue, K steps back through what was already shown.
+## Ignores weight and cooldown — this is the human picking the shot, not the director.
+func step_event(dir: int) -> String:
+	var shot: Dictionary = {}
+	if dir >= 0:
+		_prune()
+		if _queue.is_empty():
+			return ""
+		shot = _queue.pop_front()
+		_apply(shot)
+	else:
+		if _history.size() < 2:
+			return ""
+		_history.pop_back()
+		shot = _history[-1]
+		_apply(shot, false)
+	return str(shot.get("action", ""))
+
+
+func toggle_lock() -> bool:
+	_locked = not _locked
+	return _locked
+
+
+func is_locked() -> bool:
+	return _locked
+
+
+## How many recorded events the director actually put on screen (what the test counts).
+func director_shots() -> int:
+	return _shots
+
+
+func queue_size() -> int:
+	_prune()
+	return _queue.size()
+
+
+func _prune() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in range(_queue.size() - 1, -1, -1):
+		if now - float(_queue[i]["wall"]) > stale_seconds:
+			_queue.remove_at(i)      # too old to cut to: the moment is gone
+
+
+## Highest-weight shot whose citizen is not the one already on screen.
+func _take_next() -> bool:
+	_prune()
+	if _queue.is_empty():
+		return false
+	var best := 0
+	for i in _queue.size():
+		if int(_queue[i]["actor"]) != _last_actor:
+			best = i
+			break
+	_apply(_queue.pop_at(best))
+	return true
+
+
+func _apply(shot: Dictionary, record := true) -> void:
+	_goal = shot["pos"]
+	focus_dist = float(shot["dist"])
+	_dwell = _rng.randf_range(float(shot["min"]), maxf(float(shot["min"]), float(shot["max"])))
+	_last_actor = int(shot["actor"])
+	_last_action = str(shot.get("action", ""))
+	if record:
+		_shots += 1
+		_history.append(shot)
+		if _history.size() > 8:
+			_history.pop_front()
+
+
+## What the camera is pointing at right now — the test asserts which shot won.
+func last_action() -> String:
+	return _last_action
 
 
 func _process(delta: float) -> void:

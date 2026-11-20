@@ -60,6 +60,11 @@ func _ready() -> void:
 	profile = str(_args.get("profile", ""))
 	_attach(_new_world(seed_value))
 	camera.interest_provider = view.interest_points
+	var cam_cfg: Dictionary = world.cfg.get("camera", {})
+	camera.must_see = cam_cfg.get("must_see", {})
+	camera.stale_seconds = float(cam_cfg.get("stale_seconds", 20.0))
+	_cam_pair_dist = float(cam_cfg.get("pair_dist", 9.0))
+	_cam_solo_dist = float(cam_cfg.get("solo_dist", 14.0))
 	if _args.has("camera"):
 		print("camera mode: ", camera.set_mode(int(_args["camera"])))
 		_update_follow()
@@ -115,19 +120,64 @@ func _attach(w: World) -> void:
 	accum = 0.0
 
 
-## Story director hook: cut the camera to big events and log them with the footage clock for editing.
+var _cam_pair_dist := 9.0     # framing distance for a two-person moment (config camera.pair_dist)
+var _cam_solo_dist := 14.0    # and for everything else (config camera.solo_dist)
+
+
+## Story director hook: log big events against the footage clock, and offer the camera a shot when the
+## event is one the config says we must see. Weight, dwell and cooldown live in camera.must_see.
 func _on_story_event(e: Dictionary) -> void:
 	if str(e.get("action", "")) == "city_empty":
 		hud.toast(Fa.t("city_empty_toast"), UiTheme.BAD)
 	var sc := Director.score(e)
-	if sc < 5:
-		return
 	var sec := clock
-	var why: String = str(e.get("reason", ""))
-	_highlights.append(Fa.digits("| %d:%02d | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, Fa.describe(e), Fa.reason(why) if why != "" else "-", sc]))
+	if sc >= 5:
+		var why: String = str(e.get("reason", ""))
+		_highlights.append(Fa.digits("| %d:%02d | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, Fa.describe(e), Fa.reason(why) if why != "" else "-", sc]))
+	_offer_shot(e)
+
+
+## Turns a logged event into a camera shot. The framing is worked out here because only main has the
+## world: a pair moment is aimed at the midpoint to the nearest other visible citizen, anything else
+## at the actor. Nothing is invented about who the partner is — that is only a camera choice.
+func _offer_shot(e: Dictionary) -> void:
+	var action := str(e.get("action", ""))
+	var spec: Dictionary = camera.must_see.get(action, {})
+	if spec.is_empty():
+		return
 	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
-	if c != null and not c.inside:
-		camera.cut_to(Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5), 14.0)
+	if c == null or not c.alive or c.inside:
+		return
+	var pos := Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5)
+	var dist := _cam_solo_dist
+	if str(spec.get("framing", "")) == "pair":
+		dist = _cam_pair_dist
+		var mate := _nearest_visible(c)
+		if mate != null:
+			pos = (pos + Vector3(mate.pos.x + 0.5, 0.0, mate.pos.y + 0.5)) * 0.5
+	camera.push_event(e, pos, dist, world.tick)
+
+
+## Title for the J/K toast: the activity's Persian name, or the event's, never a Latin key.
+func _shot_name(action: String) -> String:
+	if action == "":
+		return Fa.t("empty")
+	if Activities.has(action):
+		return Fa.activity(action)
+	return Fa.shot_label(action)
+
+
+func _nearest_visible(c: Citizen) -> Citizen:
+	var best: Citizen = null
+	var best_d := 3.0
+	for o in world.citizen_list:
+		if o == c or not o.alive or o.inside:
+			continue
+		var dd := Vector2(o.pos).distance_to(Vector2(c.pos))
+		if dd < best_d:
+			best_d = dd
+			best = o
+	return best
 
 
 func _write_story() -> void:
@@ -335,6 +385,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				post.set_enabled(not post.enabled)
 				hud.toast(Fa.t("toast_postfx") % Fa.t("on" if post.enabled else "off"))
 				_save_settings()
+			KEY_J:
+				hud.toast(Fa.t("toast_shot_next") % _shot_name(camera.step_event(1)))
+			KEY_K:
+				hud.toast(Fa.t("toast_shot_prev") % _shot_name(camera.step_event(-1)))
+			KEY_L:
+				hud.toast(Fa.t("toast_shot_lock") % Fa.t("on" if camera.toggle_lock() else "off"))
 			KEY_ESCAPE:
 				_deselect()
 
