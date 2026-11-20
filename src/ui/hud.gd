@@ -9,22 +9,6 @@ signal level_requested(bus: String, value: float)
 
 const SPEED_LABELS := ["II", "1x", "2x", "5x", "10x", "20x"]
 
-# Past-tense verbs so the feed reads as sentences instead of event codes.
-const VERBS := {
-	"eat": "ate", "eat_out": "ate out", "buy_food": "bought food", "hired": "got hired",
-	"lost_job": "lost the job", "quit_job": "quit the job", "changed_job": "changed job",
-	"wage_cut": "cut wages at", "wage_raised": "raised wages at", "important_purchase": "made a big purchase",
-	"low_funds": "ran low on money", "rent_arrears": "fell behind on rent", "wages_unpaid": "could not pay wages",
-	"stock_depleted": "ran out of stock", "stock_restored": "restocked", "conflict_escalated": "argued with",
-	"first_friendship": "made a first friend", "friendship_formed": "became friends with",
-	"friendship_ended": "lost a friend", "rivalry": "became rivals with",
-	"theft_caught": "was caught stealing", "took_food_unpaid": "took food without paying",
-	"helped_friend": "helped a friend", "hunger_crisis": "is starving", "died": "died",
-	"building_fire": "fire broke out", "mayor_elected": "was elected mayor",
-	"fell_in_love": "fell in love with", "broke_up": "broke up with",
-	"event_started": "started", "event_ended": "ended", "day_ended": "day ended",
-}
-
 var world: World
 var root: Control
 var time_label: Label
@@ -226,7 +210,7 @@ func _build_control_bar() -> void:
 		s.step = 0.05
 		s.value = 1.0
 		s.custom_minimum_size = Vector2(46, 20)
-		s.tooltip_text = "%s volume" % bname
+		s.tooltip_text = Fa.t("vol_" + bname)
 		s.value_changed.connect(func(v: float): level_requested.emit(bname, v))
 		h.add_child(s)
 		level_sliders[bname] = s
@@ -244,14 +228,16 @@ func _build_feed() -> void:
 	p.offset_bottom = -92
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(UiTheme.label("رویدادهای شهر  /  LIVE FEED", 11, UiTheme.ACCENT))
+	v.add_child(UiTheme.label(Fa.t("live_feed"), 11, UiTheme.ACCENT))
 	feed = RichTextLabel.new()
+	feed.language = "fa"
 	feed.bbcode_enabled = true
 	feed.scroll_following = true
 	feed.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	feed.add_theme_font_size_override("normal_font_size", 12)
 	v.add_child(feed)
 	news = RichTextLabel.new()
+	news.language = "fa"
 	news.bbcode_enabled = true
 	news.scroll_following = true
 	news.fit_content = false
@@ -293,7 +279,7 @@ func _build_chart() -> void:
 	chart_panel.visible = false
 	var v := VBoxContainer.new()
 	chart_panel.add_child(v)
-	v.add_child(UiTheme.label("CITY TRENDS (hourly, each line scaled to its own max)", 11, UiTheme.MUTED))
+	v.add_child(UiTheme.label(Fa.t("trends"), 11, UiTheme.MUTED))
 	chart = MiniChart.new()
 	chart.custom_minimum_size = Vector2(580, 160)
 	v.add_child(chart)
@@ -312,18 +298,19 @@ func _build_report() -> void:
 	report_panel.add_child(v)
 	var top := HBoxContainer.new()
 	v.add_child(top)
-	var t := UiTheme.label("SIMULATION REPORT", 13, UiTheme.ACCENT)
+	var t := UiTheme.label(Fa.t("report_title"), 13, UiTheme.ACCENT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
 	var export_btn := Button.new()
-	export_btn.text = "Export .md"
+	export_btn.text = Fa.t("export_md")
 	export_btn.pressed.connect(func(): action_requested.emit("export_report"))
 	top.add_child(export_btn)
 	var close := Button.new()
-	close.text = "Close"
+	close.text = Fa.t("close")
 	close.pressed.connect(func(): report_panel.visible = false)
 	top.add_child(close)
 	report_text = RichTextLabel.new()
+	report_text.language = "fa"
 	report_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	report_text.selection_enabled = true
 	report_text.add_theme_font_size_override("normal_font_size", 12)
@@ -340,8 +327,8 @@ func _build_events_panel() -> void:
 	events_panel.visible = false
 	var v := VBoxContainer.new()
 	events_panel.add_child(v)
-	v.add_child(UiTheme.label("INTRODUCE A CRISIS", 11, UiTheme.MUTED))
-	v.add_child(UiTheme.label("You change the world; citizens decide how to react.", 11, UiTheme.MUTED))
+	v.add_child(UiTheme.label(Fa.t("crisis_title"), 11, UiTheme.MUTED))
+	v.add_child(UiTheme.label(Fa.t("crisis_hint"), 11, UiTheme.MUTED))
 
 
 func fill_events_panel() -> void:
@@ -353,7 +340,7 @@ func fill_events_panel() -> void:
 	for key in world.cfg["events"]:
 		var d: Dictionary = world.cfg["events"][key]
 		var b := Button.new()
-		b.text = "%s  (%d d)" % [str(d["label"]), int(d["duration_days"])]
+		b.text = Fa.digits("%s  (%d %s)" % [Fa.event_label(str(d["label"])), int(d["duration_days"]), Fa.t("days_short")])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var k: String = key
 		b.pressed.connect(func(): event_requested.emit(k))
@@ -381,24 +368,24 @@ func fill_city_panel() -> void:
 	for ch in city_box.get_children():
 		city_box.remove_child(ch)
 	var mayor_id := int(world.gov.get("mayor", -1))
-	_line_in(city_box, "شهردار  ·  MAYOR", UiTheme.MUTED, 11)
+	_line_in(city_box, Fa.t("mayor"), UiTheme.MUTED, 11)
 	if mayor_id >= 0:
 		var mayor: Citizen = world.citizens.get(mayor_id)
-		_line_in(city_box, "%s  ·  مالیات %d%%" % [mayor.name if mayor != null else "?", int(round(float(world.gov.get("tax", 0.0)) * 100.0))], Color("#f2d28a"), 13)
+		_line_in(city_box, Fa.digits("%s  ·  مالیات %d%%" % [Fa.person(mayor.name) if mayor != null else "؟", int(round(float(world.gov.get("tax", 0.0)) * 100.0))]), Color("#f2d28a"), 13)
 		var day_elected := int(world.gov.get("elected_day", 0))
-		_line_in(city_box, "دوره از روز %d  ·  انتخابات بعدی روز %d" % [day_elected, day_elected + Society.ELECTION_EVERY_DAYS], UiTheme.TEXT, 11)
+		_line_in(city_box, Fa.digits("دوره از روز %d  ·  انتخابات بعدی روز %d" % [day_elected, day_elected + Society.ELECTION_EVERY_DAYS]), UiTheme.TEXT, 11)
 		var votes: Array = world.gov.get("votes", [])
 		if votes.size() == 3:
-			_line_in(city_box, "آرا  %d / %d / %d" % [int(votes[0]), int(votes[1]), int(votes[2])], UiTheme.TEXT, 11)
+			_line_in(city_box, Fa.digits("آرا  %d / %d / %d" % [int(votes[0]), int(votes[1]), int(votes[2])]), UiTheme.TEXT, 11)
 	else:
 		_line_in(city_box, "هنوز انتخاباتی برگزار نشده", UiTheme.MUTED, 11)
 	var jailed: Array = []
 	var now := world.tick
 	for c in world.citizen_list:
 		if c.alive and c.jail_until > now:
-			jailed.append("%s (%.1f روز)" % [c.name, float(c.jail_until - now) / float(World.TICKS_PER_DAY)])
-	_line_in(city_box, "زندان  ·  JAIL %d/%d" % [jailed.size(), Society.MAX_JAILED], UiTheme.MUTED, 11)
-	_line_in(city_box, ", ".join(jailed) if jailed.size() > 0 else "خالی", UiTheme.BAD if jailed.size() > 0 else UiTheme.GOOD, 11)
+			jailed.append(Fa.digits("%s (%.1f روز)" % [Fa.person(c.name), float(c.jail_until - now) / float(World.TICKS_PER_DAY)]))
+	_line_in(city_box, Fa.digits("%s  %d/%d" % [Fa.t("jail"), jailed.size(), Society.MAX_JAILED]), UiTheme.MUTED, 11)
+	_line_in(city_box, "، ".join(jailed) if jailed.size() > 0 else Fa.t("empty"), UiTheme.BAD if jailed.size() > 0 else UiTheme.GOOD, 11)
 
 
 ## SVG icon in assets/icons, tinted by the caller through modulate. Missing file = no icon, no error.
@@ -439,10 +426,10 @@ func _show_day_card(e: Dictionary) -> void:
 	for ch in day_card_box.get_children():
 		day_card_box.remove_child(ch)
 		ch.queue_free()
-	day_card_box.add_child(UiTheme.label("پایان روز %d" % int(e.get("day", 0)), 15, UiTheme.WARN))
+	day_card_box.add_child(UiTheme.label(Fa.digits("پایان روز %d" % int(e.get("day", 0))), 15, UiTheme.WARN))
 	var d: Dictionary = e.get("details", {})
-	day_card_box.add_child(UiTheme.label("جمعیت %d  ·  شاغل %d  ·  میانگین پول $%.0f  ·  گرسنه %d" % [
-		int(d.get("population", 0)), int(d.get("employed", 0)), float(d.get("avg_money", 0.0)), int(d.get("starving", 0))], 11, UiTheme.MUTED))
+	day_card_box.add_child(UiTheme.label(Fa.digits("جمعیت %d  ·  شاغل %d  ·  میانگین پول $%.0f  ·  گرسنه %d" % [
+		int(d.get("population", 0)), int(d.get("employed", 0)), float(d.get("avg_money", 0.0)), int(d.get("starving", 0))]), 11, UiTheme.MUTED))
 	var shown := 0
 	for item in top:
 		if shown >= 3:
@@ -533,23 +520,23 @@ func set_speed_button(index: int) -> void:
 func refresh() -> void:
 	if world == null or root == null:
 		return
-	time_label.text = "روز %d  ·  %s" % [world.day(), world.clock_string()]
+	time_label.text = Fa.digits("روز %d  ·  %s" % [world.day(), world.clock_string()])
 	if news != null and world.recent_news != _news_snapshot:
 		show_news(world.recent_news)
 	var m := Report.metrics(world)
-	chips["pop"].text = "جمعیت  %d" % int(m["pop"])
-	chips["jobs"].text = "شاغل  %d/%d" % [int(m["employed"]), int(m["pop"])]
-	chips["money"].text = "میانگین پول  $%.0f" % float(m["avg_money"])
-	chips["food"].text = "غذا  %.0f" % float(m["food_total"])
-	chips["treasury"].text = "خزانه  $%.0f" % float(m["treasury"])
+	chips["pop"].text = Fa.digits("جمعیت  %d" % int(m["pop"]))
+	chips["jobs"].text = Fa.digits("شاغل  %d/%d" % [int(m["employed"]), int(m["pop"])])
+	chips["money"].text = Fa.digits("میانگین پول  $%.0f" % float(m["avg_money"]))
+	chips["food"].text = Fa.digits("غذا  %.0f" % float(m["food_total"]))
+	chips["treasury"].text = Fa.digits("خزانه  $%.0f" % float(m["treasury"]))
 	var mood_col := UiTheme.GOOD if float(m["avg_hunger"]) > 45.0 else (UiTheme.WARN if float(m["avg_hunger"]) > 25.0 else UiTheme.BAD)
-	chips["mood"].text = "سیری  %.0f" % float(m["avg_hunger"])
+	chips["mood"].text = Fa.digits("سیری  %.0f" % float(m["avg_hunger"]))
 	chips["mood"].add_theme_color_override("font_color", mood_col)
 	var evs: Array = []
 	for ev in world.active_events:
 		var left := float(int(ev["end"]) - world.tick) / float(World.TICKS_PER_DAY)
-		evs.append("%s (%.1f d left)" % [str(ev["label"]), left])
-	banner.text = "ACTIVE: " + ", ".join(evs) if evs.size() > 0 else ""
+		evs.append(Fa.digits("%s (%.1f %s)" % [Fa.event_label(str(ev["label"])), left, Fa.t("days_left")]))
+	banner.text = Fa.t("active") + ": " + "، ".join(evs) if evs.size() > 0 else ""
 	if chart_panel.visible:
 		_update_chart()
 	if city_panel.visible:
@@ -568,10 +555,10 @@ func _update_chart() -> void:
 		money.append(float(s["avg_money"]))
 		hunger.append(float(s["avg_hunger"]))
 	chart.set_series([
-		{"name": "food", "color": UiTheme.GOOD, "values": food},
-		{"name": "employed", "color": UiTheme.ACCENT, "values": jobs},
-		{"name": "avg money", "color": UiTheme.WARN, "values": money},
-		{"name": "avg hunger", "color": UiTheme.BAD, "values": hunger},
+		{"name": Fa.t("series_food"), "color": UiTheme.GOOD, "values": food},
+		{"name": Fa.t("series_employed"), "color": UiTheme.ACCENT, "values": jobs},
+		{"name": Fa.t("series_money"), "color": UiTheme.WARN, "values": money},
+		{"name": Fa.t("series_hunger"), "color": UiTheme.BAD, "values": hunger},
 	])
 
 
@@ -591,7 +578,7 @@ func _need_row(name: String, value: float, color: Color) -> void:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(b)
-	var v := UiTheme.label("%.0f" % value, 12, UiTheme.TEXT)
+	var v := UiTheme.label(Fa.digits("%.0f" % value), 12, UiTheme.TEXT)
 	v.custom_minimum_size = Vector2(28, 0)
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	h.add_child(v)
@@ -622,32 +609,33 @@ func _update_inspector(m: Dictionary) -> void:
 
 
 func _name_of(id: int) -> String:
-	return world.citizens[id].name if world.citizens.has(id) else "?"
+	return Fa.person(world.citizens[id].name) if world.citizens.has(id) else "؟"
 
 
 func _place_name(id: int) -> String:
-	return world.buildings[id].name if world.buildings.has(id) else "-"
+	return Fa.place(world.buildings[id].name) if world.buildings.has(id) else "-"
 
 
 func _show_citizen(c: Citizen) -> void:
-	_line("%s%s" % [c.name, "" if c.alive else "  (deceased)"], Color.WHITE, 17)
-	_line("%s - age %d - %s" % [c.tag, c.age, c.occupation], UiTheme.ACCENT)
-	var act_text := "idle"
+	_line("%s%s" % [Fa.person(c.name), "" if c.alive else "  (%s)" % Fa.t("deceased")], Color.WHITE, 17)
+	_line(Fa.digits("%s  ·  %d ساله  ·  %s" % [Fa.tag(c.tag), c.age, Fa.job(c.occupation)]), UiTheme.ACCENT)
+	var act_text: String = Fa.t("idle")
 	if not c.act.is_empty():
-		act_text = "%s%s" % [str(c.act["type"]).replace("_", " "), "" if int(c.act["building"]) < 0 else " @ " + _place_name(int(c.act["building"]))]
-		if str(c.act["phase"]) == "travel":
-			act_text = "heading to: " + act_text
-	_line("Action: " + act_text)
-	_line("Goal: %s" % str(c.goal.get("type", "-")).replace("_", " "), UiTheme.VIOLET)
-	_need_row("Hunger", c.hunger, UiTheme.GOOD if c.hunger > 35.0 else UiTheme.BAD)
-	_need_row("Energy", c.energy, UiTheme.ACCENT)
-	_need_row("Social", c.social, UiTheme.VIOLET)
-	_need_row("Health", c.health, UiTheme.GOOD if c.health > 50.0 else UiTheme.BAD)
-	_line("Money $%.1f   Food items %d   Rent arrears %.0f" % [c.money, c.edible(), c.arrears])
-	_line("PERSONALITY", UiTheme.MUTED, 11)
+		var act_name: String = Fa.activity(str(c.act["type"]))
+		var bid: int = int(c.act["building"])
+		var place_txt: String = "" if bid < 0 else " (%s)" % _place_name(bid)
+		act_text = "%s: %s%s" % [Fa.t("heading_to"), act_name, place_txt] if str(c.act["phase"]) == "travel" else "در حال %s%s" % [act_name, place_txt]
+	_line("%s: %s" % [Fa.t("action"), act_text])
+	_line("%s: %s" % [Fa.t("goal"), Fa.goal(str(c.goal.get("type", "relax")))], UiTheme.VIOLET)
+	_need_row(Fa.t("hunger"), c.hunger, UiTheme.GOOD if c.hunger > 35.0 else UiTheme.BAD)
+	_need_row(Fa.t("energy"), c.energy, UiTheme.ACCENT)
+	_need_row(Fa.t("social"), c.social, UiTheme.VIOLET)
+	_need_row(Fa.t("health"), c.health, UiTheme.GOOD if c.health > 50.0 else UiTheme.BAD)
+	_line(Fa.digits("پول $%.1f   غذا %d واحد   اجارهٔ عقب‌افتاده %.0f" % [c.money, c.edible(), c.arrears]))
+	_line(Fa.t("personality"), UiTheme.MUTED, 11)
 	for k in Citizen.TRAITS:
-		_need_row(k.substr(0, 1).to_upper() + k.substr(1, 6), c.t(k) * 100.0, UiTheme.WARN)
-	_line("RELATIONSHIPS", UiTheme.MUTED, 11)
+		_need_row(Fa.trait_name(str(k)), c.t(k) * 100.0, UiTheme.WARN)
+	_line(Fa.t("relationships"), UiTheme.MUTED, 11)
 	var ids: Array = c.rel.keys()
 	ids.sort_custom(func(a, b): return absf(float(c.rel[a]["fr"])) + float(c.rel[a]["cf"]) > absf(float(c.rel[b]["fr"])) + float(c.rel[b]["cf"]))
 	var shown := 0
@@ -664,59 +652,59 @@ func _show_citizen(c: Citizen) -> void:
 		elif bool(fl.get("feud", false)) or bool(fl.get("rivals", false)):
 			word = "enemy"
 			wcol = UiTheme.BAD
-		_line("%s - %s (friendship %.0f, trust %.0f, conflict %.0f)" % [_name_of(int(oid)), word, float(r["fr"]), float(r["tr"]), float(r["cf"])], wcol)
+		_line(Fa.digits("%s - %s (دوستی %.0f، اعتماد %.0f، تعارض %.0f)" % [_name_of(int(oid)), Fa.relation(word), float(r["fr"]), float(r["tr"]), float(r["cf"])]), wcol)
 		shown += 1
 		if shown >= 5:
 			break
 	if shown == 0:
-		_line("none yet", UiTheme.MUTED)
-	_line("MEMORIES", UiTheme.MUTED, 11)
+		_line(Fa.t("none_yet"), UiTheme.MUTED)
+	_line(Fa.t("memories"), UiTheme.MUTED, 11)
 	var mems: Array = c.memories.duplicate()
 	mems.sort_custom(func(a, b): return int(a["t"]) > int(b["t"]))
 	for i in mini(5, mems.size()):
 		var m: Dictionary = mems[i]
-		var who := "" if int(m["who"]) < 0 else " with " + _name_of(int(m["who"]))
-		var at := "" if int(m["place"]) < 0 else " at " + _place_name(int(m["place"]))
-		_line("%s%s%s" % [str(m["k"]).replace("_", " "), who, at], UiTheme.GOOD if float(m["v"]) > 0.0 else UiTheme.BAD, 11)
+		var who := "" if int(m["who"]) < 0 else " با " + _name_of(int(m["who"]))
+		var at := "" if int(m["place"]) < 0 else " در " + _place_name(int(m["place"]))
+		_line("%s%s%s" % [Fa.memory(str(m["k"])), who, at], UiTheme.GOOD if float(m["v"]) > 0.0 else UiTheme.BAD, 11)
 
 
 func _show_building(b: Building) -> void:
-	_line(b.name, Color.WHITE, 17)
-	_line(b.type.capitalize(), UiTheme.ACCENT)
+	_line(Fa.place(b.name), Color.WHITE, 17)
+	_line(Fa.building_type(b.type), UiTheme.ACCENT)
 	if b.job_cap > 0:
-		var open_state := "OPEN (staffed)" if b.present_workers > 0 else ("closed" if not b.in_shift(world.minute_of_day()) else "shift on, nobody present")
-		_line("Status: %s   Shift %02d:00-%02d:00" % [open_state, b.shift_start / 60, b.shift_end / 60])
-		_line("Cash $%.0f   Wage %.2f/h   Revenue today $%.0f" % [b.cash, b.wage_rate, b.revenue_today])
-		_line("Jobs %d/%d (%s)" % [b.employees.size(), b.job_cap, b.job_title])
+		var open_state: String = Fa.t("shift_open") if b.present_workers > 0 else (Fa.t("shift_closed") if not b.in_shift(world.minute_of_day()) else Fa.t("shift_empty"))
+		_line(Fa.digits("وضعیت: %s   شیفت %02d:00 تا %02d:00" % [open_state, b.shift_start / 60, b.shift_end / 60]))
+		_line(Fa.digits("صندوق $%.0f   دستمزد %.2f در ساعت   فروش امروز $%.0f" % [b.cash, b.wage_rate, b.revenue_today]))
+		_line(Fa.digits("شغل‌ها %d/%d (%s)" % [b.employees.size(), b.job_cap, Fa.job(b.job_title)]))
 		for eid in b.employees:
 			_line("  - %s" % _name_of(int(eid)), UiTheme.TEXT, 12)
 	for k in b.stock:
-		_line("%s: %.0f" % [str(k).capitalize(), b.stock_of(k)])
+		_line(Fa.digits("%s: %.0f" % [Fa.item(str(k)), b.stock_of(k)]))
 	if b.type == "market" or b.type == "farm":
-		_line("Price: $%.2f" % Economy.unit_price(world, b), UiTheme.WARN)
+		_line(Fa.digits("قیمت: $%.2f" % Economy.unit_price(world, b)), UiTheme.WARN)
 	if b.type == "cafe":
-		_line("Meal price: $%.2f" % Economy.meal_price(world), UiTheme.WARN)
+		_line(Fa.digits("قیمت غذا: $%.2f" % Economy.meal_price(world)), UiTheme.WARN)
 	if b.type == "house":
-		_line("Residents:")
+		_line("ساکنان:")
 		for rid in b.residents:
 			_line("  - %s" % _name_of(int(rid)))
 	if b.type == "townhall":
-		_line("Treasury funds clerk wages and public works; fed by rent and sales tax.", UiTheme.MUTED)
+		_line(Fa.t("town_hall_note"), UiTheme.MUTED)
 
 
 func _show_overview(m: Dictionary) -> void:
-	_line("CITY OVERVIEW", UiTheme.ACCENT, 14)
-	_line("Seed %d   ·   population %d   ·   employed %d" % [world.seed_value, int(m["pop"]), int(m["employed"])], UiTheme.MUTED, 11)
-	_line("Population %d   Employed %d   Unemployed %d" % [int(m["pop"]), int(m["employed"]), int(m["unemployed"])])
-	_line("Money: avg %.0f  median %.0f  min %.0f  Gini %.2f" % [float(m["avg_money"]), float(m["median_money"]), float(m["min_money"]), float(m["gini"])])
-	_line("Food: market %.0f  farm %.0f  cafe %.0f  homes %.0f" % [float(m["food_market"]), float(m["food_farm"]), float(m["food_cafe"]), float(m["food_homes"])])
-	_line("Market price $%.2f   Avg wage %.2f/h" % [float(m["market_price"]), float(m["avg_wage"])])
-	_line("Friendships %d   Rivalries %d   Hungry now %d   Deaths %d" % [int(m["friendships"]), int(m["rivalries"]), int(m["starving"]), int(m["deaths_total"])])
-	_line("EMPLOYMENT", UiTheme.MUTED, 11)
+	_line(Fa.t("city_overview"), UiTheme.ACCENT, 14)
+	_line(Fa.digits("بذر %d   ·   جمعیت %d   ·   شاغل %d" % [world.seed_value, int(m["pop"]), int(m["employed"])]), UiTheme.MUTED, 11)
+	_line(Fa.digits("جمعیت %d   شاغل %d   بیکار %d" % [int(m["pop"]), int(m["employed"]), int(m["unemployed"])]))
+	_line(Fa.digits("پول: میانگین %.0f  میانه %.0f  کمینه %.0f  ضریب جینی %.2f" % [float(m["avg_money"]), float(m["median_money"]), float(m["min_money"]), float(m["gini"])]))
+	_line(Fa.digits("غذا: بازار %.0f  مزرعه %.0f  کافه %.0f  خانه‌ها %.0f" % [float(m["food_market"]), float(m["food_farm"]), float(m["food_cafe"]), float(m["food_homes"])]))
+	_line(Fa.digits("قیمت بازار $%.2f   میانگین دستمزد %.2f در ساعت" % [float(m["market_price"]), float(m["avg_wage"])]))
+	_line(Fa.digits("دوستی‌ها %d   رقابت‌ها %d   گرسنه‌ها %d   مرگ‌ها %d" % [int(m["friendships"]), int(m["rivalries"]), int(m["starving"]), int(m["deaths_total"])]))
+	_line(Fa.t("employment"), UiTheme.MUTED, 11)
 	for b in world.building_list:
 		if b.job_cap > 0:
-			_line("%s: %d/%d  wage %.2f" % [b.job_title, b.employees.size(), b.job_cap, b.wage_rate])
-	_line("Click a citizen or building to inspect.  Space pause, 1-5 speed, M sound, T story export, F12 photo mode, Q quality (Low/Medium/High), C camera mode, F follow, H hide UI, P post FX, V depth of field, F5 save, F9 load, Tab charts, E crisis, R report, N names, wheel zoom, right-drag pan.", UiTheme.MUTED, 11)
+			_line(Fa.digits("%s: %d/%d  دستمزد %.2f" % [Fa.job(b.job_title), b.employees.size(), b.job_cap, b.wage_rate]))
+	_line(Fa.t("help"), UiTheme.MUTED, 11)
 
 
 # ------------------------------------------------------------------ event feed
@@ -742,7 +730,7 @@ func _on_event(e: Dictionary) -> void:
 		col = "#f87171"
 	if ty == "day_summary":
 		col = "#5b6b7f"
-	var line := "[color=#6b7a8c]D%d %s[/color] [color=%s]%s[/color]" % [int(e["day"]), str(e["time"]), col, describe(e)]
+	var line := "[color=#6b7a8c]%s[/color] [color=%s]%s[/color]" % [Fa.digits("روز %d  %s" % [int(e["day"]), str(e["time"])]), col, describe(e)]
 	feed_lines.append(line)
 	if feed_lines.size() > 80:
 		feed_lines = feed_lines.slice(feed_lines.size() - 60)
@@ -758,24 +746,9 @@ func show_news(items: Array) -> void:
 	_news_lines.clear()
 	for n in items:
 		var badge := "[color=#f87171]؟[/color] " if bool(n.get("wrong", false)) else ""
-		_news_lines.append("%s[color=#8ea3b8]%s[/color] %s" % [badge, str(n.get("subject", "")), str(n.get("kind", "")).replace("_", " ")])
+		_news_lines.append("%s[color=#8ea3b8]%s[/color]" % [badge, Fa.news_line(str(n.get("subject", "")), str(n.get("kind", "")), false)])
 	news.text = "\n".join(_news_lines)
 
 
 static func describe(e: Dictionary) -> String:
-	var who := str(e.get("actor_name", ""))
-	var raw := str(e.get("action", ""))
-	var action: String = str(VERBS[raw]) if VERBS.has(raw) else raw.replace("_", " ")
-	var reason := str(e.get("reason", "")).replace("_", " ")
-	var d: Dictionary = e.get("details", {})
-	var bits: Array = []
-	for k in d:
-		if str(k).ends_with("_id") or typeof(d[k]) == TYPE_DICTIONARY:
-			continue
-		bits.append("%s %s" % [str(k).replace("_", " "), str(d[k])])
-	var s := ("%s " % who if who != "" else "") + action
-	if reason != "":
-		s += " (" + reason + ")"
-	if bits.size() > 0 and str(e.get("type", "")) != "day_summary":
-		s += " - " + ", ".join(bits.slice(0, 3))
-	return s
+	return Fa.describe(e)

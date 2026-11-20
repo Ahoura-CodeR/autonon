@@ -60,6 +60,7 @@ static func make() -> Theme:
 
 static func label(text: String, size: int = 13, color: Color = TEXT) -> Label:
 	var l := Label.new()
+	l.language = "fa"
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)

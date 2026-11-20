@@ -67,8 +67,20 @@ static func arcs(entries: Array) -> Array:
 	return out
 
 
-static func arc_text(arc: Dictionary) -> String:
+## English form, kept for tools and internal arcs (story_arcs texts stay English; only viewer text is Persian).
+static func arc_text_raw(arc: Dictionary) -> String:
 	return "%s: %s" % [str(arc.get("label", arc["pair"])), " > ".join(arc["steps"])]
+
+
+## Persian form for the viewer: "آریا و سارا: عاشق شدن، سپس مشاجره".
+static func arc_text(arc: Dictionary) -> String:
+	var names: Array = []
+	for n in str(arc.get("label", arc["pair"])).split(" & "):
+		names.append(Fa.person(str(n)))
+	var steps: Array = []
+	for st in arc["steps"]:
+		steps.append(Fa.arc_step(str(st)))
+	return "%s: %s" % [" و ".join(names), "، سپس ".join(steps)]
 
 
 ## ---- Story arcs (multi-event stories) ----
@@ -276,7 +288,7 @@ static func story_arcs(entries: Array) -> Array:
 	# long relationship stories already found by arcs()
 	for a3 in arcs(entries):
 		if (a3["steps"] as Array).size() >= 3:
-			out.append(_arc("relationship", arc_text(a3), (a3["steps"] as Array).size(), int(a3["last_day"]), [str(a3["label"])], ""))
+			out.append(_arc("relationship", arc_text_raw(a3), (a3["steps"] as Array).size(), int(a3["last_day"]), [str(a3["label"])], ""))
 
 	out.sort_custom(func(x, y): return int(y["score"]) < int(x["score"]) if x["score"] != y["score"] else str(x["text"]) < str(y["text"]))
 	return out
@@ -305,26 +317,32 @@ static func seed_score(entries: Array, arc_list: Array, population: int) -> int:
 
 
 ## Narration timeline for one day (or all days when day < 0): scored events, best first inside each day.
+## Persian for the viewer; the sentence comes from Fa.describe, so the reason is only added where the
+## sentence does not already carry it.
 static func day_md(entries: Array, day: int = -1) -> String:
 	var rows: Array = []
 	for e in entries:
 		if (day < 0 or int(e.get("day", 0)) == day) and score(e) >= 3:
 			rows.append(e)
 	rows.sort_custom(func(x, y): return int(x["day"]) < int(y["day"]) if x["day"] != y["day"] else score(x) > score(y))
-	var t := "# Story timeline%s\n\n" % ("" if day < 0 else " - day %d" % day)
-	var cur := -1
+	var t: String = "# خط زمانی داستان%s\n\n" % ("" if day < 0 else " - روز %d" % day)
+	var cur: int = -1
 	for e in rows:
 		if int(e["day"]) != cur:
 			cur = int(e["day"])
-			t += "\n## Day %d\n" % cur
-		var d: Dictionary = e.get("details", {})
-		t += "- %s [%d] **%s** %s - why: %s%s\n" % [e.get("time", ""), score(e), e.get("actor_name", e.get("actor", "city")), e.get("action", ""), e.get("reason", ""), (" (with " + _other(e) + ")") if _other(e) != "" else ""]
-	var ar := arcs(entries)
+			t += "\n## روز %d\n" % cur
+		var why: String = str(e.get("reason", ""))
+		var act: String = str(e.get("action", ""))
+		var tail: String = ""
+		if why != "" and not act in ["died", "bribe_attempt"]:
+			tail = " - دلیل: %s" % Fa.reason(why)
+		t += "- %s [%d] %s%s\n" % [str(e.get("time", "")), score(e), Fa.describe(e), tail]
+	var ar: Array = arcs(entries)
 	if not ar.is_empty():
-		t += "\n## Story arcs\n"
+		t += "\n## قوس‌های داستانی\n"
 		for a in ar:
 			t += "- %s\n" % arc_text(a)
-	return t
+	return Fa.digits(t)
 
 
 static func day_jsonl(entries: Array, day: int = -1) -> String:

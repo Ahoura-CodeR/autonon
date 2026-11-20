@@ -111,46 +111,48 @@ static func _row(label: String, rows: Array) -> String:
 		_avg(rows, "friendships"), _sum_counts(rows, "conflicts"), _sum_counts(rows, "help")]
 
 
+## The report is read by the viewer (report panel, exported .md), so it is Persian. Names and labels go
+## through Fa; every digit is converted once, at the end.
 static func build(w: World) -> String:
-	var m := metrics(w)
-	var t := ""
-	t += "# Autonomous City - Simulation Report\n\n"
-	t += "Seed: %d | Simulated: day %d, %s | Citizens alive: %d / %d\n\n" % [w.seed_value, w.day(), w.clock_string(), m["pop"], w.citizen_list.size()]
-	t += "## Population and survival\n"
-	t += "- Alive: %d, deaths: %d, currently hungry (<15): %d\n" % [m["pop"], m["deaths_total"], m["starving"]]
-	t += "- Average hunger %.1f, energy %.1f, social %.1f (100 = fully satisfied)\n" % [m["avg_hunger"], m["avg_energy"], m["avg_social"]]
-	t += "- Hunger crises: %d, thefts: %d (caught %d), friends helped: %d\n\n" % [int(w.totals.get("hunger_crises", 0)), int(w.totals.get("thefts", 0)), int(w.totals.get("thefts_caught", 0)), int(w.totals.get("help", 0))]
-	t += "## Employment\n"
-	t += "- Employed %d, unemployed %d, average wage per hour %.2f\n" % [m["employed"], m["unemployed"], m["avg_wage"]]
-	t += "- Job changes: %d, layoffs: %d, hires: %d, failed job searches: %d\n" % [int(w.totals.get("job_changes", 0)), int(w.totals.get("layoffs", 0)), int(w.totals.get("hires", 0)), int(w.totals.get("job_search_failed", 0))]
+	var m: Dictionary = metrics(w)
+	var t: String = ""
+	t += "# %s\n\n" % Fa.t("report_title")
+	t += "بذر: %d | زمان شبیه‌سازی: روز %d، %s | شهروندان زنده: %d از %d\n\n" % [w.seed_value, w.day(), w.clock_string(), m["pop"], w.citizen_list.size()]
+	t += "## جمعیت و بقا\n"
+	t += "- زنده: %d، درگذشته: %d، گرسنهٔ فعلی (سیری زیر 15): %d\n" % [m["pop"], m["deaths_total"], m["starving"]]
+	t += "- میانگین سیری %.1f، انرژی %.1f، معاشرت %.1f (عدد 100 یعنی کاملاً راضی)\n" % [m["avg_hunger"], m["avg_energy"], m["avg_social"]]
+	t += "- بحران گرسنگی: %d، دزدی: %d (گیر افتاده: %d)، کمک به دوستان: %d\n\n" % [int(w.totals.get("hunger_crises", 0)), int(w.totals.get("thefts", 0)), int(w.totals.get("thefts_caught", 0)), int(w.totals.get("help", 0))]
+	t += "## اشتغال\n"
+	t += "- شاغل %d، بیکار %d، میانگین دستمزد ساعتی %.2f\n" % [m["employed"], m["unemployed"], m["avg_wage"]]
+	t += "- تغییر شغل: %d، تعدیل نیرو: %d، استخدام: %d، جست‌وجوی ناموفق کار: %d\n" % [int(w.totals.get("job_changes", 0)), int(w.totals.get("layoffs", 0)), int(w.totals.get("hires", 0)), int(w.totals.get("job_search_failed", 0))]
 	for b in w.building_list:
 		if b.job_cap > 0:
-			t += "  - %s (%s): %d/%d staff, wage %.2f, cash %.0f\n" % [b.name, b.job_title, b.employees.size(), b.job_cap, b.wage_rate, b.cash]
-	t += "\n## Economy\n"
-	t += "- Average money %.1f (median %.1f, min %.1f, Gini %.2f), treasury %.0f\n" % [m["avg_money"], m["median_money"], m["min_money"], m["gini"], m["treasury"]]
-	t += "- Market food price %.2f. Money injected by exports %.0f, drained by overhead/outside spending %.0f\n" % [m["market_price"], w.money_injected, w.money_drained]
-	t += "- Money check: start %.0f + injected - drained = %.0f, actual %.0f\n\n" % [w.initial_money, w.initial_money + w.money_injected - w.money_drained, w.total_money()]
-	t += "## Resources\n"
-	t += "- Food: market %.0f, farm produce %.0f, cafe %.0f, in homes %.0f (total %.0f)\n" % [m["food_market"], m["food_farm"], m["food_cafe"], m["food_homes"], m["food_total"]]
-	t += "- Stock-outs recorded: %d\n\n" % int(w.totals.get("stockouts", 0))
-	t += "## Social life\n"
-	t += "- Friendships (avg friendship >= 40): %d, rivalries (conflict >= 40): %d\n" % [m["friendships"], m["rivalries"]]
-	t += "- Interactions: %d (positive %d, neutral %d, conflict %d)\n\n" % [int(w.totals.get("interactions", 0)), int(w.totals.get("interactions_positive", 0)), int(w.totals.get("interactions_neutral", 0)), int(w.totals.get("interactions_conflict", 0))]
-	t += "## Citizens\n| Name | Type | Job | Money | Hunger | Friends | Alive |\n|---|---|---|---|---|---|---|\n"
+			t += "  - %s (%s): %d از %d نیرو، دستمزد %.2f، موجودی نقدی %.0f\n" % [Fa.place(b.name), Fa.job(b.job_title), b.employees.size(), b.job_cap, b.wage_rate, b.cash]
+	t += "\n## اقتصاد\n"
+	t += "- میانگین پول %.1f (میانه %.1f، کمینه %.1f، ضریب جینی %.2f)، خزانهٔ شهر %.0f\n" % [m["avg_money"], m["median_money"], m["min_money"], m["gini"], m["treasury"]]
+	t += "- قیمت غذا در بازار %.2f. پول واردشده از صادرات %.0f، پول خارج‌شده با هزینه‌های سربار و خرید از بیرون %.0f\n" % [m["market_price"], w.money_injected, w.money_drained]
+	t += "- بررسی پول: شروع %.0f به‌اضافهٔ واردشده منهای خارج‌شده = %.0f، مقدار واقعی %.0f\n\n" % [w.initial_money, w.initial_money + w.money_injected - w.money_drained, w.total_money()]
+	t += "## منابع\n"
+	t += "- غذا: بازار %.0f، محصول مزرعه %.0f، کافه %.0f، داخل خانه‌ها %.0f (جمع %.0f)\n" % [m["food_market"], m["food_farm"], m["food_cafe"], m["food_homes"], m["food_total"]]
+	t += "- موارد تمام‌شدن موجودی: %d\n\n" % int(w.totals.get("stockouts", 0))
+	t += "## زندگی اجتماعی\n"
+	t += "- دوستی‌ها (میانگین دوستی دست‌کم 40): %d، رقابت‌ها (میانگین درگیری دست‌کم 40): %d\n" % [m["friendships"], m["rivalries"]]
+	t += "- تعامل‌ها: %d (مثبت %d، خنثی %d، درگیری %d)\n\n" % [int(w.totals.get("interactions", 0)), int(w.totals.get("interactions_positive", 0)), int(w.totals.get("interactions_neutral", 0)), int(w.totals.get("interactions_conflict", 0))]
+	t += "## شهروندان\n| نام | تیپ | شغل | پول | سیری | دوستان | زنده |\n|---|---|---|---|---|---|---|\n"
 	for c in w.citizen_list:
-		t += "| %s | %s | %s | %.0f | %.0f | %d | %s |\n" % [c.name, c.tag, c.occupation, c.money, c.hunger, c.friend_count(), "yes" if c.alive else "no"]
-	t += "\n## Major events\n"
-	var shown := 0
+		t += "| %s | %s | %s | %.0f | %.0f | %d | %s |\n" % [Fa.person(c.name), Fa.tag(c.tag), Fa.job(c.occupation), c.money, c.hunger, c.friend_count(), "بله" if c.alive else "خیر"]
+	t += "\n## رویدادهای مهم\n"
+	var shown: int = 0
 	for e in w.eventlog.entries:
-		var ty := str(e["type"])
+		var ty: String = str(e["type"])
 		if ty == "world_event" or ty == "survival_event" or (ty == "economic_event" and str(e["action"]) in ["changed_job", "lost_job"]) or (ty == "social_event" and str(e["action"]) in ["first_friendship", "rivalry"]) or ty == "emergency_response":
-			t += "- Day %d %s: %s %s (%s)\n" % [int(e["day"]), str(e["time"]), str(e.get("actor_name", "world")), str(e["action"]).replace("_", " "), str(e["reason"])]
+			t += "- روز %d، %s: %s\n" % [int(e["day"]), str(e["time"]), Fa.describe(e)]
 			shown += 1
 			if shown >= 60:
-				t += "- ... (see the JSONL log for the full list)\n"
+				t += "- ... (فهرست کامل در لاگ رویدادها است)\n"
 				break
 	t += _crisis(w)
-	return t
+	return Fa.digits(t)
 
 
 ## Compares the days before, during and after each crisis (as recorded in daily snapshots).
@@ -161,15 +163,15 @@ static func _crisis(w: World) -> String:
 			starts.append(e)
 	if starts.is_empty():
 		return ""
-	var t := "\n## Crisis analysis\n"
+	var t: String = "\n## تحلیل بحران\n"
 	for e in starts:
-		var d0 := int(e["day"])
-		var span := int(float(e["details"].get("days", 1)))
-		var label := str(e["details"].get("label", e["reason"]))
-		t += "\n**%s** started day %d, lasted %d day(s).\n\n" % [label, d0, span]
-		t += "| Period | Employed | Avg money | Avg hunger | Food total | Friendships | Conflicts | Help given |\n|---|---|---|---|---|---|---|---|\n"
-		t += _row("Before (3 days)", _window(w, maxi(1, d0 - 3), d0 - 1))
-		t += _row("During", _window(w, d0, d0 + span - 1))
-		t += _row("After (3 days)", _window(w, d0 + span, d0 + span + 2))
-	t += "\n_Outcomes are whatever the agents did; nothing about the reaction is scripted._\n"
+		var d0: int = int(e["day"])
+		var span: int = int(float(e["details"].get("days", 1)))
+		var label: String = Fa.event_label(str(e["details"].get("label", e["reason"])))
+		t += "\n**%s** در روز %d شروع شد و %d روز طول کشید.\n\n" % [label, d0, span]
+		t += "| دوره | شاغلان | میانگین پول | میانگین سیری | غذای کل | دوستی‌ها | درگیری‌ها | کمک‌ها |\n|---|---|---|---|---|---|---|---|\n"
+		t += _row("پیش از بحران (۳ روز)", _window(w, maxi(1, d0 - 3), d0 - 1))
+		t += _row("حین بحران", _window(w, d0, d0 + span - 1))
+		t += _row("پس از بحران (۳ روز)", _window(w, d0 + span, d0 + span + 2))
+	t += "\n_نتیجه هر چه بود کار خود عامل‌ها بود؛ هیچ واکنشی از پیش نوشته نشده است._\n"
 	return t

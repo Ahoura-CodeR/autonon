@@ -109,6 +109,7 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshIns
 ## World-space labels (~0.45 world units tall, so ~13px at 1080p from a 30-unit camera).
 func _label(text: String, y: float, size: int, pixel: float, color: Color) -> Label3D:
 	var l := Label3D.new()
+	l.language = "fa"
 	l.text = text
 	l.font_size = size
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -491,7 +492,7 @@ func _make_citizen(c: Citizen) -> void:
 	blob.position = Vector3(0, 0.02, 0)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(blob)
-	var name_label:=_label(c.name,3.0,36,0.009,LABEL_TEXT); body.add_child(name_label)
+	var name_label:=_label(Fa.person(c.name),3.0,36,0.009,LABEL_TEXT); body.add_child(name_label)
 	var icon:=Node3D.new(); icon.position=Vector3(0,2.0,0); body.add_child(icon)
 	body.set_meta("marker",marker)
 	body.set_meta("beam",beam)

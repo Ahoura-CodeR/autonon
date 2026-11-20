@@ -12,6 +12,15 @@ REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
 REM    seconds clip length in seconds, 0 = until you quit  [default 60]
 REM    profile calm / balanced / chaos / hardcore (real collapse) [default balanced]
 REM
+REM  Speed guide (1 city day = 432 s at 1x; video length per city day):
+REM    speed 1 = 1x  -> 7:12      speed 3 = 5x  -> 1:26
+REM    speed 2 = 2x  -> 3:36      speed 4 = 10x -> 0:43
+REM    One city week at speed 4 is about 5 minutes of footage: record it, then
+REM    cut from out\highlights.md (video time of every big event, written on exit).
+REM
+REM  Disk: the AVI is raw. 720p30 is about 200 MB per minute; 1080p60 is several
+REM  times that (extrapolated, not measured). Check free space before long takes.
+REM
 REM  Examples:
 REM    record.cmd                       REM 60s 1080p, director camera, seed 1337
 REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
@@ -52,7 +61,7 @@ set PROJ=%~dp0
 if "%PROJ:~-1%"=="\" set PROJ=%PROJ:~0,-1%
 set OUTDIR=%PROJ%\recordings
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
-set OUTFILE=%OUTDIR%\city_%MODE%_s%SEED%_cam%CAM%.avi
+set OUTFILE=%OUTDIR%\city_%MODE%_s%SEED%_cam%CAM%_%PROFILE%.avi
 
 set QUITARG=
 if not "%SECS%"=="0" (
@@ -62,8 +71,10 @@ if not "%SECS%"=="0" (
 
 echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
 echo Output: %OUTFILE%
+echo Raw AVI is large: check free disk space (see docs\RECORDING.md).
 %GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE%
 
 echo.
 echo Done. File: %OUTFILE%
+echo Cut list: %PROJ%\out\highlights.md
 endlocal

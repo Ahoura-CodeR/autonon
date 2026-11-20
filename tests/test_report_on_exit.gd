@@ -13,7 +13,7 @@ func _init() -> void:
 		quit(1)
 		return
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null or not f.get_as_text().contains("Simulation Report"):
+	if f == null or not f.get_as_text().contains(Fa.t("report_title")):
 		printerr("FAIL: report missing or invalid")
 		main.free()
 		quit(1)

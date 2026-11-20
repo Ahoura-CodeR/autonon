@@ -75,7 +75,7 @@ func _ready() -> void:
 		hud.toggle(str(_args["panel"]))
 	_load_settings()
 	print("seed: ", seed_value)
-	hud.toast("Seed %d - C camera, G city hall panel, H hides UI, click a citizen" % seed_value)
+	hud.toast(Fa.digits(Fa.t("toast_start") % seed_value))
 
 
 func _new_world(s: int) -> World:
@@ -118,12 +118,13 @@ func _attach(w: World) -> void:
 ## Story director hook: cut the camera to big events and log them with the footage clock for editing.
 func _on_story_event(e: Dictionary) -> void:
 	if str(e.get("action", "")) == "city_empty":
-		hud.toast("شهر خالی شد", UiTheme.BAD)
+		hud.toast(Fa.t("city_empty_toast"), UiTheme.BAD)
 	var sc := Director.score(e)
 	if sc < 5:
 		return
 	var sec := clock
-	_highlights.append("| %d:%02d | %s | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, e.get("actor_name", "city"), e.get("action", ""), e.get("reason", ""), sc])
+	var why: String = str(e.get("reason", ""))
+	_highlights.append(Fa.digits("| %d:%02d | %s | %s | %d |" % [int(sec) / 60, int(sec) % 60, Fa.describe(e), Fa.reason(why) if why != "" else "-", sc]))
 	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
 	if c != null and not c.inside:
 		camera.cut_to(Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5), 14.0)
@@ -138,14 +139,23 @@ func _write_story() -> void:
 	f = FileAccess.open(base + ".jsonl", FileAccess.WRITE)
 	f.store_string(Director.day_jsonl(world.eventlog.entries))
 	f.close()
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
-	f = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
-	f.store_string("# Highlights (seed %d)\n\n| video time | who | what | why | drama |\n|---|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)])
-	f.close()
-	hud.toast("Story saved: " + ProjectSettings.globalize_path(base + ".md"), UiTheme.GOOD)
+	_write_highlights()
+	hud.toast(Fa.t("toast_story") + ProjectSettings.globalize_path(base + ".md"), UiTheme.GOOD)
 	var ar := Director.arcs(world.eventlog.entries)
 	if not ar.is_empty():
-		hud.toast("Arc: " + Director.arc_text(ar[0]))
+		hud.toast(Fa.t("toast_arc") + Director.arc_text(ar[0]))
+
+
+## out/highlights.md: video time of every scored event, for cutting. Also written on exit, so a
+## --write-movie run (nobody presses T) still leaves the file behind.
+func _write_highlights() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
+	var hf: FileAccess = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
+	if hf == null:
+		printerr("Cannot write highlights: ", error_string(FileAccess.get_open_error()))
+		return
+	hf.store_string(Fa.digits("# نکات برجسته (بذر %d)\n\n| زمان ویدیو | رویداد | دلیل | درام |\n|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)]))
+	hf.close()
 
 
 func _load_settings() -> void:
@@ -199,6 +209,8 @@ func _export_report(path: String) -> bool:
 func _exit_tree() -> void:
 	if world == null:
 		return
+	if not _highlights.is_empty():
+		_write_highlights()
 	var err := DirAccess.make_dir_recursive_absolute("user://reports")
 	if err != OK:
 		printerr("Cannot create reports directory: ", error_string(err))
@@ -224,7 +236,7 @@ func _photo() -> void:
 	var path := "user://screenshots/city_seed%d_day%d_%d.png" % [world.seed_value, world.day(), Time.get_ticks_msec()]
 	img.save_png(path)
 	hud.visible = was
-	hud.toast("Photo: " + ProjectSettings.globalize_path(path), UiTheme.GOOD)
+	hud.toast(Fa.t("toast_photo") + ProjectSettings.globalize_path(path), UiTheme.GOOD)
 
 
 func set_speed(index: int) -> void:
@@ -299,29 +311,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				_write_story()
 			KEY_M:
-				hud.toast("Sound: %s" % ("off" if sound.toggle_mute() else "on"))
+				hud.toast(Fa.t("toast_sound") % Fa.t("off" if sound.toggle_mute() else "on"))
 				_save_settings()
 			KEY_N:
 				view.actors.show_names = not view.actors.show_names
 			KEY_Q:
 				view.lighting.cycle_quality()
-				hud.toast("Visual quality: %s" % view.lighting.quality_name())
+				hud.toast(Fa.t("toast_quality") % Fa.t("quality_" + view.lighting.quality_name()))
 				_save_settings()
 			KEY_F:
 				_toggle_follow()
 			KEY_C:
-				hud.toast("Camera: %s" % camera.cycle_mode())
+				hud.toast(Fa.t("toast_camera") % Fa.t("mode_" + camera.cycle_mode()))
 				_update_follow()
 			KEY_H:
 				hud.visible = not hud.visible
 			KEY_V:
 				if camera.dof_supported():
-					hud.toast("Depth of field: %s" % ("on" if camera.toggle_dof() else "off"))
+					hud.toast(Fa.t("toast_dof") % Fa.t("on" if camera.toggle_dof() else "off"))
 				else:
-					hud.toast("Depth of field needs the Forward+ renderer", UiTheme.WARN)
+					hud.toast(Fa.t("toast_dof_needs"), UiTheme.WARN)
 			KEY_P:
 				post.set_enabled(not post.enabled)
-				hud.toast("Post FX: %s" % ("on" if post.enabled else "off"))
+				hud.toast(Fa.t("toast_postfx") % Fa.t("on" if post.enabled else "off"))
 				_save_settings()
 			KEY_ESCAPE:
 				_deselect()
@@ -351,35 +363,35 @@ func _update_follow() -> void:
 
 func _toggle_follow() -> void:
 	if camera.mode == CameraRig.Mode.FOLLOW:
-		hud.toast("Camera: %s" % camera.set_mode(CameraRig.Mode.FREE))
+		hud.toast(Fa.t("toast_camera") % Fa.t("mode_" + camera.set_mode(CameraRig.Mode.FREE)))
 	elif view.actors.selected_id >= 0:
-		hud.toast("Camera: %s" % camera.set_mode(CameraRig.Mode.FOLLOW))
+		hud.toast(Fa.t("toast_camera") % Fa.t("mode_" + camera.set_mode(CameraRig.Mode.FOLLOW)))
 	else:
-		hud.toast("Select a citizen first, then F to follow", UiTheme.WARN)
+		hud.toast(Fa.t("toast_select_first"), UiTheme.WARN)
 	_update_follow()
 
 
 func _on_event_requested(type: String) -> void:
 	if world.trigger_event(type):
-		hud.toast("Event started: %s" % type.replace("_", " "), UiTheme.WARN)
+		hud.toast(Fa.t("toast_event") % Fa.event_label(str(world.cfg["events"].get(type, {}).get("label", type))), UiTheme.WARN)
 
 
 func _on_action(action: String) -> void:
 	match action:
 		"save":
-			hud.toast("Saved to user://saves/quicksave.json" if SaveSystem.save(world) else "Save failed", UiTheme.GOOD)
+			hud.toast(Fa.t("toast_saved") if SaveSystem.save(world) else Fa.t("toast_save_failed"), UiTheme.GOOD)
 		"load":
 			var w := SaveSystem.load_slot()
 			if w == null:
-				hud.toast("No valid save found", UiTheme.BAD)
+				hud.toast(Fa.t("toast_no_save"), UiTheme.BAD)
 			else:
 				_apply_profile(w)
 				_attach(w)
-				hud.toast("Save loaded (day %d)" % w.day(), UiTheme.GOOD)
+				hud.toast(Fa.digits(Fa.t("toast_loaded") % w.day()), UiTheme.GOOD)
 		"new":
 			seed_value = int(Time.get_ticks_msec())
 			_attach(_new_world(seed_value))
-			hud.toast("New city, seed %d" % seed_value)
+			hud.toast(Fa.digits(Fa.t("toast_new_city") % seed_value))
 		"export_report":
 			DirAccess.make_dir_recursive_absolute("user://reports")
 			var path := "user://reports/report_day%d.md" % world.day()
@@ -387,6 +399,6 @@ func _on_action(action: String) -> void:
 			if f != null:
 				f.store_string(Report.build(world))
 				f.close()
-				hud.toast("Report saved: " + ProjectSettings.globalize_path(path), UiTheme.GOOD)
+				hud.toast(Fa.t("toast_report") + ProjectSettings.globalize_path(path), UiTheme.GOOD)
 		"charts", "events", "report":
 			hud.toggle(action)

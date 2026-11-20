@@ -59,10 +59,18 @@ event log JSONL validity, money conservation, determinism per seed, save/load ro
 
 ## Where files go (`user://`)
 
-- Linux: `~/.local/share/godot/app_userdata/Autonomous City/`
-- Windows: `%APPDATA%\Godot\app_userdata\Autonomous City\`
-- macOS: `~/Library/Application Support/Godot/app_userdata/Autonomous City/`
+- Linux: `~/.local/share/godot/app_userdata/CIVITAS - شهر زنده/`
+- Windows: `%APPDATA%\Godot\app_userdata\CIVITAS - شهر زنده\`
+- macOS: `~/Library/Application Support/Godot/app_userdata/CIVITAS - شهر زنده/`
 - `saves/quicksave.json`, `logs/events_<seed>_<time>.jsonl`, `reports/*.md`
+
+## Names
+
+- **CIVITAS — شهر زنده**: the product name. It is the window title and `config/name` in `project.godot`, and the name used on screen, in README and in `docs/RECORDING.md`.
+- **Autonomous City**: the technical codename of the project (repository and design documents).
+- **RootVoid**: the maker brand (channel and visual style), not a name inside the game.
+
+Do not change `config/name` casually: it decides the `user://` folder, so saves, settings and logs would be left behind in the old one.
 
 ## Architecture
 

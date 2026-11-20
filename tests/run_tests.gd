@@ -36,7 +36,7 @@ func _deep_equal(a: Variant, b: Variant, eps: float = 1e-6) -> bool:
 
 
 func _init() -> void:
-	print("== Autonomous City headless tests ==")
+	print("== CIVITAS headless tests ==")
 	var cfg := World.load_config()
 	_check(not cfg.is_empty(), "config loads")
 
@@ -183,12 +183,12 @@ func _init() -> void:
 	_check(mus.data.size() == 8 * SoundSystem.RATE * 2 and mus.data.count(0) < mus.data.size(), "synth music has the expected length and is not silent")
 
 	var fake: Array = [
-		{"day": 1, "time": "10:00", "type": "social_event", "actor_name": "Ali", "action": "fell_in_love", "reason": "x", "details": {"with": "Sara"}},
-		{"day": 2, "time": "11:00", "type": "social_event", "actor_name": "Sara", "action": "conflict_escalated", "reason": "y", "details": {"with": "Ali"}},
-		{"day": 2, "time": "12:00", "type": "politics_event", "actor_name": "Ali", "action": "elected_mayor", "reason": "tight_race", "details": {}}]
+		{"day": 1, "time": "10:00", "type": "social_event", "actor_name": "Aria", "action": "fell_in_love", "reason": "x", "details": {"with": "Sara"}},
+		{"day": 2, "time": "11:00", "type": "social_event", "actor_name": "Sara", "action": "conflict_escalated", "reason": "y", "details": {"with": "Aria"}},
+		{"day": 2, "time": "12:00", "type": "politics_event", "actor_name": "Aria", "action": "elected_mayor", "reason": "tight_race", "details": {}}]
 	_check(Director.score(fake[2]) == 10 and Director.score(fake[0]) == 6, "director scores events (tight race bonus)")
-	_check(Director.arcs(fake).size() == 1 and Director.arc_text(Director.arcs(fake)[0]) == "Ali & Sara: fell_in_love > conflict_escalated", "director finds a two-step love arc")
-	_check(Director.day_md(fake, 2).contains("conflict_escalated") and not Director.day_md(fake, 2).contains("fell_in_love **"), "day timeline only has that day")
+	_check(Director.arcs(fake).size() == 1 and Director.arc_text(Director.arcs(fake)[0]) == "آریا و سارا: عاشق شدن، سپس مشاجره" and Director.arc_text_raw(Director.arcs(fake)[0]) == "Aria & Sara: fell_in_love > conflict_escalated", "director finds a two-step love arc (Persian and raw text)")
+	_check(Director.day_md(fake, 2).contains("مشاجرهٔ جدی") and not Director.day_md(fake, 2).contains("آریا عاشق سارا شد"), "day timeline only has that day")
 
 	# save / load
 	_check(SaveSystem.save(a, "test_slot"), "save writes a file")
