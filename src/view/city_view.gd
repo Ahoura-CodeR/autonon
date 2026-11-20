@@ -902,6 +902,10 @@ func _furnish(root: Node3D, center: Vector3, w: float, d: float, kind: String, w
 	# a seat wherever the station table puts someone down on a chair (desks, library aisles, class rows ...)
 	for ch in Stations.chairs(kind):
 		_box(root, Vector3(center.x + float(ch[0]) * w, 0.30, center.z + float(ch[1]) * d), Vector3(0.28, 0.26, 0.28), dark, "Chair")
+	# and a table between each facing pair, or the two chairs read as two lone stools
+	for tb in Stations.tables(kind):
+		_box(root, Vector3(center.x + float(tb[0]) * w, 0.36, center.z + float(tb[1]) * d), Vector3(0.42, 0.06, 0.42), wood, "Table")
+		_box(root, Vector3(center.x + float(tb[0]) * w, 0.18, center.z + float(tb[1]) * d), Vector3(0.08, 0.36, 0.08), dark, "TableLeg")
 
 
 static func open_space_bench_positions(zone: Rect2i) -> Array[Vector2]:

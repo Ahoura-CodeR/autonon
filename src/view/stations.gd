@@ -33,6 +33,13 @@ static func _pairs(tables: Array, gap: float) -> Array:
 	return out
 
 
+## Same, but the table centres are kept in the layout so the view can draw a table between the two
+## chairs. Without it a café placed two people facing each other with nothing in between.
+static func _pair_table(d: Dictionary, tables: Array, gap: float) -> void:
+	d["pair"] = _pairs(tables, gap)
+	d["tables"] = tables
+
+
 static func _flat(pairs: Array) -> Array:
 	var out: Array = []
 	for p in pairs:
@@ -48,11 +55,18 @@ static func layout(kind: String) -> Dictionary:
 	match kind:
 		"home":
 			d["bed"] = [_s(-0.24, -0.22, 0.0, "sleep", 0.38)]
-			d["pair"] = _pairs([[0.22, 0.2]], 0.22)
+			_pair_table(d, [[0.22, 0.2]], 0.22)
 			d["stand"] = [_s(-0.2, 0.12, 0.0), _s(0.12, -0.14, PI), _s(0.4, -0.12, PI)]
 		"cafe":
 			d["work"] = [_s(-0.25, -0.42, 0.0, "work"), _s(0.25, -0.42, 0.0, "work")]
-			d["pair"] = _pairs([[-0.2, -0.1], [0.2, -0.1], [-0.2, 0.1], [0.2, 0.1]], 0.15)
+			_pair_table(d, [[-0.2, -0.1], [0.2, -0.1], [-0.2, 0.1], [0.2, 0.1]], 0.15)
+			# Chairs where the diners actually sit, so the seats are drawn instead of floating.
+			var cafe_chairs: Array = []
+			for pr in d["pair"]:
+				for seat in (pr as Array):
+					var sp2: Array = seat
+					cafe_chairs.append([sp2[0], sp2[1]])
+			d["chairs"] = cafe_chairs
 			d["customer"] = [_s(0.0, -0.14, PI), _s(0.38, -0.17, PI), _s(-0.38, -0.17, PI)]
 			d["exercise"] = [_s(0.0, 0.0), _s(0.0, 0.2), _s(0.0, -0.1)]
 			d["stand"] = [_s(0.0, 0.3, PI), _s(-0.38, 0.3, 0.0), _s(0.38, 0.3, 0.0)]
@@ -165,3 +179,8 @@ static func resolve(kind: String, role: String) -> String:
 
 static func chairs(kind: String) -> Array:
 	return layout(kind).get("chairs", [])
+
+
+## Centre of every two-seat table, so the view can put a table under the two facing chairs.
+static func tables(kind: String) -> Array:
+	return layout(kind).get("tables", [])

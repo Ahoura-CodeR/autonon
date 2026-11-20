@@ -1119,14 +1119,14 @@ func update_citizens(a: float) -> void:
 			if rig.disguise != null:
 				var ca := _criminal_act(c)
 				rig.disguise.visible = ca != "" and ca != "fight"
-			var wk := _prop_kind_of(c)
+			var wk := Props.kind_for(world, c)
 			if rig.prop_kind != wk and rig.hand != null:
 				if rig.prop != null:
 					rig.prop.queue_free()
 					rig.prop = null
 				rig.prop_kind = wk
 				if wk != "":
-					rig.prop = _prop_for(wk)
+					rig.prop = Props.build(wk)
 					rig.hand.add_child(rig.prop)
 		if rig.eyes.size() > 0:
 			if _time > rig.blink_at:
@@ -1158,86 +1158,6 @@ func _cylp(parent: Node3D, r_top: float, r_bot: float, height: float, mat: Mater
 
 
 ## One small prop per activity; enough to read coffee / book / hammer at a glance.
-func _prop_for(kind: String) -> Node3D:
-	var n := Node3D.new()
-	var wood := _material("#a9793f")
-	var pale := _material("#f0e6d2")
-	var metal := _material("#9aa2a0")
-	match kind:
-		"cup", "glass":
-			_cylp(n, 0.055, 0.05, 0.11, pale)
-		"plate":
-			_cylp(n, 0.11, 0.11, 0.02, pale)
-		"pan":
-			_cylp(n, 0.12, 0.12, 0.05, metal)
-			_box(n, Vector3(0.17, 0.02, 0), Vector3(0.16, 0.02, 0.03), wood)
-		"popcorn":
-			_cylp(n, 0.07, 0.05, 0.12, _material("#f2e2b0"))
-		"basket":
-			_box(n, Vector3.ZERO, Vector3(0.16, 0.09, 0.12), wood)
-		"book", "clipboard", "paper":
-			_box(n, Vector3.ZERO, Vector3(0.14, 0.02, 0.18), _material("#d8e4ea"))
-		"laptop":
-			_box(n, Vector3.ZERO, Vector3(0.18, 0.02, 0.13), metal)
-			_box(n, Vector3(0, 0.07, -0.06), Vector3(0.18, 0.12, 0.02), metal)
-		"cards":
-			_box(n, Vector3.ZERO, Vector3(0.09, 0.03, 0.06), pale)
-		"money":
-			_box(n, Vector3.ZERO, Vector3(0.10, 0.03, 0.05), _material("#cbb35a"))
-		"bag":
-			_box(n, Vector3.ZERO, Vector3(0.14, 0.16, 0.10), _material("#b98e5e"))
-		"gift":
-			_box(n, Vector3.ZERO, Vector3(0.14, 0.12, 0.14), _material("#d9736a"))
-			_box(n, Vector3.ZERO, Vector3(0.15, 0.03, 0.03), pale)
-		"flower":
-			_cylp(n, 0.008, 0.008, 0.18, _material("#5f8a5c"))
-			_sphere(n, Vector3(0, 0.10, 0), 0.045, 0.05, _material("#ff9dc4"))
-		"ring":
-			_cylp(n, 0.03, 0.03, 0.012, _material("#e8d27a"))
-		"pill":
-			_sphere(n, Vector3.ZERO, 0.03, 0.05, pale)
-		"dumbbell":
-			_box(n, Vector3.ZERO, Vector3(0.16, 0.02, 0.02), metal)
-			for sx in [-1.0, 1.0]:
-				_sphere(n, Vector3(float(sx) * 0.08, 0, 0), 0.045, 0.06, _material("#4a4f52"))
-		"ball":
-			_sphere(n, Vector3.ZERO, 0.07, 0.14, _material("#e0b04a"))
-		"hose":
-			_cylp(n, 0.03, 0.03, 0.16, _material("#8f5f4a"))
-		"wheel":
-			_cylp(n, 0.13, 0.13, 0.03, _material("#3f4247"))
-		"hammer", "tool", "baton", "broom", "match", "spray", "cuffs":
-			_box(n, Vector3.ZERO, Vector3(0.03, 0.22, 0.03), wood if kind == "broom" else metal)
-			if kind == "broom":
-				_box(n, Vector3(0, -0.13, 0), Vector3(0.10, 0.06, 0.03), _material("#c9a86a"))
-			elif kind == "match":
-				_sphere(n, Vector3(0, 0.12, 0), 0.02, 0.03, _material("#e0653f"))
-		_:
-			_box(n, Vector3.ZERO, Vector3(0.08, 0.08, 0.08), pale)
-	return n
-
-
-## Which prop the current action calls for, "" when empty-handed.
-func _prop_kind_of(c: Citizen) -> String:
-	if str(c.act.get("phase", "")) != "do":
-		return ""
-	match str(c.act.get("type", "")):
-		"activity":
-			var d := Activities.get_def(str(c.act.get("aid", "")))
-			return str(d.get("prop", ""))
-		"work":
-			var b: Building = world.buildings.get(int(c.act.get("building", -1)))
-			if b != null:
-				return str(Activities.for_job(world, b.type).get("prop", ""))
-		"eat":
-			return "plate"
-		"buy_food":
-			return "bag"
-		"restock":
-			return "basket"
-	return ""
-
-
 ## Short particle burst for the activity's fx tag (steam, heart, sweat, coins, smoke ...).
 func _fx_burst(c: Citizen, kind: String) -> void:
 	if kind == "" or not _nodes.has(c.id):
