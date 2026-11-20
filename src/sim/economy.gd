@@ -291,7 +291,10 @@ static func unlock_stalled(w: World) -> void:
 		# one-shot, and a shop that took it once and never sold could never be lent to again
 		# (measured: 1 loan in 30 days, 2 dead markets). Past the cap the shop is on its own.
 		var need := hire_threshold(b)
-		if b.cash >= need or b.wage_debt >= need * 2.0:
+		# Cap on two worker-days of this shop's own payroll. It must not be derived from `need`:
+		# a shop that stocks up lowers `need`, which used to shrink the cap below the debt it had
+		# already run up and lock it out (measured: 2 markets at cash 0 with a 39.6 standing debt).
+		if b.cash >= need or b.wage_debt >= b.wage_rate * 8.0 * 2.0:
 			continue
 		var loan := minf(need - b.cash, b.wage_rate * 8.0 * share)
 		if loan < 1.0:
@@ -311,9 +314,16 @@ static func daily_business(w: World) -> void:
 	var hall := w.first_of_type("townhall")
 	for b in w.building_list:
 		# Repay only cash above the next day's payroll and operating costs.
+		# A shop with no staff still has a payroll ahead of it: the worker it must hire, at the
+		# price `hire_threshold` quotes (1.2 worker-days when its shelves are empty). Using the
+		# one-worker-day figure let the hall take the loan back before the shop could hire, and
+		# the shop then never reached the higher threshold (measured: 2 markets stuck at cash 0).
 		# Otherwise a newly funded service can immediately lose its wage grant.
 		if b != hall and b.wage_debt > 0.0 and hall != null:
-			var reserve := b.overhead + b.wage_rate * 8.0 * float(b.employees.size())
+			var hold := b.wage_rate * 8.0 * float(b.employees.size())
+			if b.employees.is_empty():
+				hold = hire_threshold(b)
+			var reserve := b.overhead + hold
 			var repay := minf(b.wage_debt, maxf(0.0, b.cash - reserve))
 			b.cash -= repay
 			hall.cash += repay
