@@ -2,7 +2,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://tests/test_lock_loan.gd
 ## A staffless, cashless shop is topped up by the town hall towards the cash can_hire() wants
 ## (a transfer, never new money); an empty treasury leaves it locked, and the help stops once the
-## outstanding wage_debt reaches twice that threshold.
+## outstanding wage_debt reaches three worker-days of the shop's nominal payroll.
 
 var checks := 0
 var failures := 0
@@ -51,9 +51,9 @@ func _init() -> void:
 	Economy.unlock_stalled(w)
 	check(shop.cash > cash_after, "a shop still short of the threshold can be topped up again")
 	shop.cash = 0.0
-	shop.wage_debt = need * 2.0
+	shop.wage_debt = 3.5 * 8.0 * 3.0
 	Economy.unlock_stalled(w)
-	check(shop.cash == 0.0, "no loan once the debt reaches twice the hire threshold")
+	check(shop.cash == 0.0, "no loan once the debt reaches three nominal worker-days")
 
 	var poor := fixture(10.0)
 	Economy.unlock_stalled(poor)

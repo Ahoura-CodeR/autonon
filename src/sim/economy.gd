@@ -291,10 +291,11 @@ static func unlock_stalled(w: World) -> void:
 		# one-shot, and a shop that took it once and never sold could never be lent to again
 		# (measured: 1 loan in 30 days, 2 dead markets). Past the cap the shop is on its own.
 		var need := hire_threshold(b)
-		# Cap on two worker-days of this shop's own payroll. It must not be derived from `need`:
-		# a shop that stocks up lowers `need`, which used to shrink the cap below the debt it had
-		# already run up and lock it out (measured: 2 markets at cash 0 with a 39.6 standing debt).
-		if b.cash >= need or b.wage_debt >= b.wage_rate * 8.0 * 2.0:
+		# Cap on three worker-days of the shop's NOMINAL payroll (`base_wage`, straight from config).
+		# It must not follow a wage cut or a change in stock: both shrink the cap below the debt the
+		# shop already owes and lock it out for good (measured: 2 markets stuck at cash 0 with a
+		# standing debt for 30 days).
+		if b.cash >= need or b.wage_debt >= maxf(b.base_wage, b.wage_rate) * 8.0 * 3.0:
 			continue
 		var loan := minf(need - b.cash, b.wage_rate * 8.0 * share)
 		if loan < 1.0:
