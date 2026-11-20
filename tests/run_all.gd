@@ -13,17 +13,26 @@ func _init() -> void:
 			suites.append("res://tests/" + f)
 	suites.sort()
 	var failed: Array[String] = []
+	var quiet: Array[String] = []
 	for s in suites:
 		print("\n### ", s)
 		var out: Array = []
 		var code := OS.execute(godot, ["--headless", "--path", ".", "-s", s], out, true)
 		var text := "".join(out)
+		var spoke := false
 		for line in text.split("\n"):
 			if line.contains("FAIL") or line.contains("== "):
+				spoke = true
 				print("    ", line.strip_edges())
+		if not spoke:
+			# A suite that prints no summary can hide a silent no-op, so name it instead of passing it.
+			quiet.append(s)
+			print("    WARNING: no summary line (exit ", code, ")")
 		if code != 0:
 			failed.append(s)
 	print("\n== %d suites, %d failed ==" % [suites.size(), failed.size()])
 	for s in failed:
 		print("   FAILED  ", s)
+	if quiet.size() > 0:
+		print("   no summary from: ", ", ".join(quiet))
 	quit(1 if failed.size() > 0 else 0)

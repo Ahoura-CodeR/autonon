@@ -458,24 +458,32 @@ func _generate_decor() -> void:
 			var horizontal := ground_at(x, y - 1) == 1 or ground_at(x, y + 1) == 1
 			if (horizontal and x % 8 == 3) or (not horizontal and y % 8 == 3):
 				decor.append({"k": "lamp", "x": x, "y": y, "v": 0})
-	# Benches in public venues.
+	# Public-venue dressing: benches plus the bins and planters the phase-4 doc promised.
 	for b in building_list:
 		if not b.is_public_venue():
 			continue
-		var placed := 0
-		var tries := 0
-		while placed < 3 and tries < 40:
-			tries += 1
-			var p := Vector2i(r.randi_range(b.zone.position.x, b.zone.end.x - 1), r.randi_range(b.zone.position.y, b.zone.end.y - 1))
-			if b.is_solid_tile(p) or _near_door(p, 1):
-				continue
-			var taken := false
-			for d in decor:
-				if int(d["x"]) == p.x and int(d["y"]) == p.y:
-					taken = true
-			if not taken:
-				decor.append({"k": "bench", "x": p.x, "y": p.y, "v": 0})
-				placed += 1
+		_place_venue_decor(b, "bench", 3, r)
+		_place_venue_decor(b, "bin", 1, r)
+		_place_venue_decor(b, "planter", 2, r)
+
+
+## Drops up to `count` props of `kind` on free tiles of a public venue. Only the cosmetic
+## RNG `r` is used, so decor stays identical for a given map.
+func _place_venue_decor(b: Building, kind: String, count: int, r: RandomNumberGenerator) -> void:
+	var placed := 0
+	var tries := 0
+	while placed < count and tries < 40:
+		tries += 1
+		var p := Vector2i(r.randi_range(b.zone.position.x, b.zone.end.x - 1), r.randi_range(b.zone.position.y, b.zone.end.y - 1))
+		if b.is_solid_tile(p) or _near_door(p, 1):
+			continue
+		var taken := false
+		for d in decor:
+			if int(d["x"]) == p.x and int(d["y"]) == p.y:
+				taken = true
+		if not taken:
+			decor.append({"k": kind, "x": p.x, "y": p.y, "v": 0})
+			placed += 1
 
 
 func _build_nav() -> void:

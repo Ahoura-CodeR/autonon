@@ -1117,6 +1117,14 @@ func _build_decor() -> void:
 				var bench := Node3D.new(); bench.position=Vector3(x,0,z); _geo.add_child(bench)
 				_box(bench,Vector3(0,0.28,0),Vector3(0.8,0.12,0.28),_mat("#946b45"))
 				for xx in [-0.28,0.28]: _box(bench,Vector3(xx,0.12,0),Vector3(0.07,0.28,0.07),_mat("#4b4b45"))
+			"bin":
+				var bin := Node3D.new(); bin.position=Vector3(x,0,z); _geo.add_child(bin)
+				_cyl(bin,Vector3(0,0.23,0),0.17,0.14,0.46,_mat("#3f474b"))
+				_box(bin,Vector3(0,0.49,0),Vector3(0.38,0.05,0.38),_mat("#2f3639"))
+			"planter":
+				var planter := Node3D.new(); planter.position=Vector3(x,0,z); _geo.add_child(planter)
+				_box(planter,Vector3(0,0.14,0),Vector3(0.56,0.28,0.56),_mat("#8a6240"))
+				_box(planter,Vector3(0,0.36,0),Vector3(0.46,0.18,0.46),_mat("#4e7a3c",0.95))
 	_flush_trees()
 	_flush_grass()
 

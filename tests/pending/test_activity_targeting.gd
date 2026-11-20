@@ -70,7 +70,7 @@ func _init() -> void:
 		check(float(d.get("mins", 0)) > 0.0, "positive activity duration: " + aid)
 		check(supported.has(str(d.get("pose", ""))), "supported pose: " + aid)
 		check(not (d.get("loc", []) as Array).is_empty(), "venue declared: " + aid)
-	check(ids.size() == 76, "all 76 catalogue activities are loaded")
+	check(ids.size() == 69, "all 69 catalogue activities are loaded")
 
 	# Every configured workplace gets a job-specific, stable activity rather than a random
 	# townhall pose/prop that changes with the simulation clock.

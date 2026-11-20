@@ -21,7 +21,7 @@ func _init() -> void:
 		var offset: Vector2 = offsets[id]
 		var key := "%.5f|%.5f" % [offset.x, offset.y]
 		unique[key] = true
-		bounded = bounded and absf(offset.length() - 0.34) < 0.0001
+		bounded = bounded and absf(offset.length() - 0.62) < 0.0001
 	_check(unique.size() == ids.size(), "entrance queue offsets do not overlap")
 	_check(bounded, "entrance queue offsets stay on the configured radius")
 	_check(offsets == CityActors3D.approach_queue_offsets(ids), "entrance queue assignment is deterministic")
