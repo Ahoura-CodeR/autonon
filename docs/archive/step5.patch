@@ -1,0 +1,191 @@
+--- a/src/main.gd	2026-11-20 03:18:34.617307747 +0000
++++ b/src/main.gd	2026-11-20 03:18:07.911513760 +0000
+@@ -139,16 +139,25 @@
+ 	f = FileAccess.open(base + ".jsonl", FileAccess.WRITE)
+ 	f.store_string(Director.day_jsonl(world.eventlog.entries))
+ 	f.close()
+-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
+-	f = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
+-	f.store_string(Fa.digits("# نکات برجسته (بذر %d)\n\n| زمان ویدیو | رویداد | دلیل | درام |\n|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)]))
+-	f.close()
++	_write_highlights()
+ 	hud.toast(Fa.t("toast_story") + ProjectSettings.globalize_path(base + ".md"), UiTheme.GOOD)
+ 	var ar := Director.arcs(world.eventlog.entries)
+ 	if not ar.is_empty():
+ 		hud.toast(Fa.t("toast_arc") + Director.arc_text(ar[0]))
+ 
+ 
++## out/highlights.md: video time of every scored event, for cutting. Also written on exit, so a
++## --write-movie run (nobody presses T) still leaves the file behind.
++func _write_highlights() -> void:
++	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://out"))
++	var hf: FileAccess = FileAccess.open("res://out/highlights.md", FileAccess.WRITE)
++	if hf == null:
++		printerr("Cannot write highlights: ", error_string(FileAccess.get_open_error()))
++		return
++	hf.store_string(Fa.digits("# نکات برجسته (بذر %d)\n\n| زمان ویدیو | رویداد | دلیل | درام |\n|---|---|---|---|\n%s\n" % [world.seed_value, "\n".join(_highlights)]))
++	hf.close()
++
++
+ func _load_settings() -> void:
+ 	var cf := ConfigFile.new()
+ 	if cf.load(SETTINGS) != OK:
+@@ -200,6 +209,8 @@
+ func _exit_tree() -> void:
+ 	if world == null:
+ 		return
++	if not _highlights.is_empty():
++		_write_highlights()
+ 	var err := DirAccess.make_dir_recursive_absolute("user://reports")
+ 	if err != OK:
+ 		printerr("Cannot create reports directory: ", error_string(err))
+--- a/record.cmd	2026-11-20 03:18:34.613573843 +0000
++++ b/record.cmd	2026-11-20 03:18:07.911815461 +0000
+@@ -12,6 +12,15 @@
+ REM    seconds clip length in seconds, 0 = until you quit  [default 60]
+ REM    profile calm / balanced / chaos / hardcore (real collapse) [default balanced]
+ REM
++REM  Speed guide (1 city day = 432 s at 1x; video length per city day):
++REM    speed 1 = 1x  -> 7:12      speed 3 = 5x  -> 1:26
++REM    speed 2 = 2x  -> 3:36      speed 4 = 10x -> 0:43
++REM    One city week at speed 4 is about 5 minutes of footage: record it, then
++REM    cut from out\highlights.md (video time of every big event, written on exit).
++REM
++REM  Disk: the AVI is raw. 720p30 is about 200 MB per minute; 1080p60 is several
++REM  times that (extrapolated, not measured). Check free space before long takes.
++REM
+ REM  Examples:
+ REM    record.cmd                       REM 60s 1080p, director camera, seed 1337
+ REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
+@@ -52,7 +61,7 @@
+ if "%PROJ:~-1%"=="\" set PROJ=%PROJ:~0,-1%
+ set OUTDIR=%PROJ%\recordings
+ if not exist "%OUTDIR%" mkdir "%OUTDIR%"
+-set OUTFILE=%OUTDIR%\city_%MODE%_s%SEED%_cam%CAM%.avi
++set OUTFILE=%OUTDIR%\city_%MODE%_s%SEED%_cam%CAM%_%PROFILE%.avi
+ 
+ set QUITARG=
+ if not "%SECS%"=="0" (
+@@ -62,8 +71,10 @@
+ 
+ echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
+ echo Output: %OUTFILE%
++echo Raw AVI is large: check free disk space (see docs\RECORDING.md).
+ %GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE%
+ 
+ echo.
+ echo Done. File: %OUTFILE%
++echo Cut list: %PROJ%\out\highlights.md
+ endlocal
+--- a/README.md	2026-11-20 03:18:34.613566030 +0000
++++ b/README.md	2026-11-20 03:18:12.868169337 +0000
+@@ -59,11 +59,19 @@
+ 
+ ## Where files go (`user://`)
+ 
+-- Linux: `~/.local/share/godot/app_userdata/Autonomous City/`
+-- Windows: `%APPDATA%\Godot\app_userdata\Autonomous City\`
+-- macOS: `~/Library/Application Support/Godot/app_userdata/Autonomous City/`
++- Linux: `~/.local/share/godot/app_userdata/CIVITAS - شهر زنده/`
++- Windows: `%APPDATA%\Godot\app_userdata\CIVITAS - شهر زنده\`
++- macOS: `~/Library/Application Support/Godot/app_userdata/CIVITAS - شهر زنده/`
+ - `saves/quicksave.json`, `logs/events_<seed>_<time>.jsonl`, `reports/*.md`
+ 
++## Names
++
++- **CIVITAS — شهر زنده**: the product name. It is the window title and `config/name` in `project.godot`, and the name used on screen, in README and in `docs/RECORDING.md`.
++- **Autonomous City**: the technical codename of the project (repository and design documents).
++- **RootVoid**: the maker brand (channel and visual style), not a name inside the game.
++
++Do not change `config/name` casually: it decides the `user://` folder, so saves, settings and logs would be left behind in the old one.
++
+ ## Architecture
+ 
+ `src/sim` is pure `RefCounted` code and never touches nodes, sprites or cameras; `src/view` and `src/ui` only observe it.
+--- a/docs/RECORDING.md	2026-11-20 03:18:34.614614894 +0000
++++ b/docs/RECORDING.md	2026-11-20 03:18:34.586904937 +0000
+@@ -9,19 +9,20 @@
+ record.cmd h 42 2 3 90           :: 90 ثانیه، دوربین orbit، seed 42
+ record.cmd v 7 1 2 30            :: عمودی 1080x1920 برای Shorts/Reels، دنبال‌کردن شهروند
+ record.cmd p 1337 3 2 10         :: پیش‌نمایش سریع 720p، 10 ثانیه
++record.cmd h 7 3 4 300 hardcore  :: فروپاشی واقعی، ۱۰×، ۵ دقیقه (حدود یک هفتهٔ شهر)
+ ```
+ 
+-ترتیب آرگومان‌ها: `record.cmd [mode] [seed] [camera] [speed] [seconds]`
+-`mode` = h یا v یا p · `camera` = 0 آزاد، 1 دنبال‌کردن، 2 orbit، 3 کارگردان · `speed` = 0 توقف، 1=۱×، 2=۲×، 3=۵×، 4=۱۰× · `seconds` = 0 یعنی تا وقتی خودت پنجره را ببندی.
++ترتیب آرگومان‌ها: `record.cmd [mode] [seed] [camera] [speed] [seconds] [profile]`
++`mode` = h یا v یا p · `camera` = 0 آزاد، 1 دنبال‌کردن، 2 orbit، 3 کارگردان · `speed` = 0 توقف، 1=۱×، 2=۲×، 3=۵×، 4=۱۰× · `seconds` = 0 یعنی تا وقتی خودت پنجره را ببندی · `profile` = calm / balanced / chaos / hardcore (پیش‌فرض balanced؛ hardcore یعنی بدون سقف مرگ و بدون مهاجرت، فروپاشی واقعی).
+ 
+-خروجی در پوشهٔ `recordings/` با نام `city_<mode>_s<seed>_cam<camera>.avi`.
++خروجی در پوشهٔ `recordings/` با نام `city_<mode>_s<seed>_cam<camera>_<profile>.avi`؛ پس دو پروفایل با یک seed همدیگر را بازنویسی نمی‌کنند.
+ 
+ مسیر گودوت بالای `record.cmd` تنظیم شده (`GODOT=...`)؛ اگر godot در PATH است همان را بگذار روی `godot`.
+ 
+ ## بدون اسکریپت (دستی)
+ 
+ ```bat
+-godot --path . --write-movie recordings/out.avi --fixed-fps 60 --resolution 1920x1080 -- --seed=1337 --camera=3 --speed=2
++godot --path . --write-movie recordings/out.avi --fixed-fps 60 --resolution 1920x1080 -- --seed=1337 --camera=3 --speed=2 --profile=balanced
+ godot --path . --write-movie recordings/short.avi --fixed-fps 60 --resolution 1080x1920 -- --seed=7 --camera=1 --speed=2 --hideui=1
+ ```
+ 
+@@ -33,20 +34,42 @@
+ | `--camera=0..3` | حالت دوربین از فریم اول (بدون کلیک) |
+ | `--speed=0..4` | سرعت شبیه‌ساز از فریم اول |
+ | `--hideui=1` | HUD کامل مخفی، برای قاب تمیز |
++| `--profile=NAME` | `calm` / `balanced` / `chaos` / `hardcore`؛ نام نامعتبر هشدار می‌دهد و پروفایل قبلی می‌ماند |
+ 
+ در بازی هم: `C` تعویض دوربین · `H` مخفی‌کردن UI · `N` اسمها · `Space` توقف · `۱-۴` سرعت · `Q` کیفیت.
+ 
+-## حساب و کتاب فریم
++## حساب و کتاب فریم و سرعت
+ 
+-- یک روز شبیه‌سازی = ۱۴۴۰ تیک × ۰.۳ ثانیه = ۴۳۲ ثانیه.
+-- با `--fixed-fps 60`: یک روز در ۱× ≈ **۷ دقیقه و ۱۲ ثانیه** ویدیو؛ در ۵× ≈ **۱.۵ دقیقه**؛ در ۱۰× ≈ **۴۳ ثانیه**.
+-- برای روایت یک هفته در ۱۰ دقیقه: `--speed=3` (۵×) و برش روی رویدادها.
++- یک روز شبیه‌سازی = ۱۴۴۰ تیک × ۰٫۳ ثانیه = ۴۳۲ ثانیه در سرعت ۱×.
++- طول فیلم برای هر روز شهر (با `--fixed-fps`، مستقل از کندی سیستم):
+ 
+-`--fixed-fps` زمان را قفل می‌کند، پس کیفیت ضبط به کندی سیستم بستگی ندارد: خروجی همیشه همان ۶۰ فریم در ثانیه است، فقط ضبط زمان واقعی بیشتری می‌برد (روی GT 710 در 720p حدود ۲۰٪ سرعت ریل‌تایم).
++| `speed` | سرعت | هر روز شهر | یک هفته شهر |
++|---|---|---|---|
++| 1 | ۱× | ۷:۱۲ | ≈ ۵۰ دقیقه |
++| 2 | ۲× | ۳:۳۶ | ≈ ۲۵ دقیقه |
++| 3 | ۵× | ۱:۲۶ | ≈ ۱۰ دقیقه |
++| 4 | ۱۰× | ۰:۴۳ | ≈ ۵ دقیقه |
++
++- برای روایت یک هفته: `speed=4` و بعد برش از `out/highlights.md`؛ یا `speed=3` اگر می‌خواهی خود ویدیو حدود ۱۰ دقیقه شود.
++- `out/highlights.md`: جدول زمانِ ویدیو (دقیقه:ثانیه) برای هر رویداد با امتیاز ۵ به بالا، همراه جملهٔ فارسی و دلیل. زمان از جمع فریم‌ها ساخته می‌شود، نه ساعت دیوار، پس مستقیم روی تایم‌لاین تدوین جا می‌افتد. این فایل هنگام بستن بازی هم نوشته می‌شود؛ لازم نیست در حالت ضبط کلید T بزنی. با اجرای بعدی روی همان مسیر بازنویسی می‌شود، پس اگر لازمش داری کپی بگیر.
++
++`--fixed-fps` زمان را قفل می‌کند: خروجی همیشه همان ۶۰ (یا ۳۰) فریم در ثانیه است، فقط ضبط زمان واقعی بیشتری می‌برد (روی GT 710 در 720p حدود ۲۰٪ سرعت ریل‌تایم).
+ 
+ ## نکته‌های عملی
+ 
+-- AVI خام است: در 720p هر ۴ ثانیه ≈ ۱۳ مگابایت، یعنی حدود ۲۰۰ مگابایت در دقیقه؛ 1080p حدود دو برابر. قبل از ضبط طولانی فضای دیسک را چک کن.
++- **حجم:** AVI خام است. در 720p با ۳۰fps هر ۴ ثانیه ≈ ۱۳ مگابایت، یعنی حدود ۲۰۰ مگابایت در دقیقه (اندازه‌گیری‌شده). برای 1080p با ۳۰fps حدود ۴۰۰ تا ۴۵۰ مگابایت در دقیقه و برای 1080p با ۶۰fps چند برابرِ ۷۲۰p است؛ این دو عدد برون‌یابی‌اند و اندازه‌گیری نشده‌اند. یک ضبط ۱۰ دقیقه‌ای 1080p60 می‌تواند چند گیگابایت شود؛ قبل از ضبط طولانی فضای دیسک را چک کن.
+ - حالت عمودی (`v`): HUD برای ۱۶:۹ چیده شده، پس یا `--hideui=1` بده یا بعداً کراپ کن.
+ - برای ویدیوی «شهر خودش زندگی می‌کند»: `--camera=3` (کارگردان) + `--speed=2` + `--hideui=0`؛ کارگردان هر ۷ ثانیه به یک نقطهٔ جالب می‌رود.
+ - اگر می‌خواهی داستانِ یک شهروند خاص را بگیری: اول در بازی کلیک کن و `F` بزن، بعد با `record.cmd v <seed> 1 2` همان صحنه را با seed یکسان بازتولید کن (شهروند شماره‌اش همان است).
++
++## تبدیل AVI به MP4
++
++AVI خام را برای تدوین یا آپلود با ffmpeg فشرده کن (اول ffmpeg را نصب کن و در PATH بگذار):
++
++```bat
++ffmpeg -i recordings\city_h_s1337_cam3_balanced.avi -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart city.mp4
++```
++
++- `-crf 18` تقریباً بدون افت دیدنی است؛ برای حجم کمتر `-crf 23` بگذار. `-pix_fmt yuv420p` برای پخش در همه‌جا لازم است.
++- بعد از اینکه MP4 را دیدی و سالم بود، AVI را پاک کن؛ فقط MP4 را نگه دار.
++- پوشهٔ `recordings/` و `out/` در `.gitignore` هستند و کامیت نمی‌شوند.
+--- a/tests/run_tests.gd	2026-11-20 03:18:34.618613544 +0000
++++ b/tests/run_tests.gd	2026-11-20 03:18:07.912003383 +0000
+@@ -36,7 +36,7 @@
+ 
+ 
+ func _init() -> void:
+-	print("== Autonomous City headless tests ==")
++	print("== CIVITAS headless tests ==")
+ 	var cfg := World.load_config()
+ 	_check(not cfg.is_empty(), "config loads")
+ 

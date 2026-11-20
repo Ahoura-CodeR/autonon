@@ -1,0 +1,84 @@
+Godot Engine v4.4.stable.official.4c311cbee - https://godotengine.org
+
+
+### res://tests/run_tests.gd
+    == CIVITAS headless tests ==
+    == 42 checks, 0 failed ==
+
+### res://tests/test_activity_sound.gd
+
+### res://tests/test_activity_sound_routing.gd
+
+### res://tests/test_activity_targeting.gd
+
+### res://tests/test_activity_venues.gd
+
+### res://tests/test_actor_stability.gd
+    == 4 checks, 0 failures ==
+
+### res://tests/test_assets.gd
+    == 31 checks, 0 failed ==
+
+### res://tests/test_audio.gd
+    == 46 checks, 0 failed ==
+
+### res://tests/test_building_visuals.gd
+    == 9 checks, 0 failures ==
+
+### res://tests/test_critique.gd
+    == 7 checks, 0 failed ==
+
+### res://tests/test_cutaway_entry.gd
+    FAIL  entrance queue offsets stay on the configured radius
+    == 5 checks, 1 failures ==
+
+### res://tests/test_director.gd
+
+### res://tests/test_environment_decor.gd
+    FAIL public spaces include bins and planted features
+    == 5 checks, 1 failed ==
+
+### res://tests/test_fa.gd
+    FAIL  Director.day_md: Persian and no Latin text (278 lines did)
+    == 19 checks, 1 failed ==
+
+### res://tests/test_hardcore.gd
+    == 15 checks, 0 failed ==
+
+### res://tests/test_justice.gd
+
+### res://tests/test_lock_loan.gd
+    == 8 checks, 0 failures ==
+
+### res://tests/test_log_resume.gd
+    == 9 checks, 0 failures ==
+
+### res://tests/test_navigation_recovery.gd
+    == 2 checks, 0 failures ==
+
+### res://tests/test_paired_interactions.gd
+
+### res://tests/test_report_on_exit.gd
+
+### res://tests/test_save_identity.gd
+    == 4 checks, 0 failed ==
+
+### res://tests/test_strike.gd
+    == 11 checks, 0 failed ==
+
+### res://tests/test_surface_quality.gd
+
+### res://tests/test_visual_scale.gd
+    == 7 checks, 0 failures ==
+
+### res://tests/test_wage_bridge.gd
+
+### res://tests/test_world_layout.gd
+    == 5 checks, 0 failures ==
+
+== 27 suites, 5 failed ==
+   FAILED  res://tests/test_activity_targeting.gd
+   FAILED  res://tests/test_cutaway_entry.gd
+   FAILED  res://tests/test_environment_decor.gd
+   FAILED  res://tests/test_fa.gd
+   FAILED  res://tests/test_paired_interactions.gd

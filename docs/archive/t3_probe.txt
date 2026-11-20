@@ -1,0 +1,12 @@
+Godot Engine v4.4.stable.official.4c311cbee - https://godotengine.org
+
+balanced  seed 1     alive 40/40 (min 40) inj/day  610.1 drain/day  304.6 unpaid  42 evict 150 unemp   38% lock_days  47
+balanced  seed 7     alive 40/40 (min 40) inj/day  606.5 drain/day  308.3 unpaid  36 evict 138 unemp   38% lock_days  35
+balanced  seed 42    alive 40/40 (min 40) inj/day  614.3 drain/day  304.4 unpaid  40 evict 139 unemp   38% lock_days  39
+balanced  seed 1337  alive 40/40 (min 40) inj/day  608.9 drain/day  316.2 unpaid  35 evict 138 unemp   38% lock_days  39
+balanced  MEAN       alive 40.0 inj/day  610.0 drain/day  308.4 unpaid  38.3 evict 141.3 unemp   38% lock_days  40.0
+hardcore  seed 1     alive 35/40 (min 35) inj/day  609.7 drain/day  292.3 unpaid  29 evict 111 unemp   31% lock_days  41
+hardcore  seed 7     alive 39/40 (min 39) inj/day  603.1 drain/day  304.0 unpaid  35 evict 135 unemp   36% lock_days  41
+hardcore  seed 42    alive 33/40 (min 33) inj/day  617.9 drain/day  295.5 unpaid  38 evict 104 unemp   24% lock_days  44
+hardcore  seed 1337  alive 39/40 (min 39) inj/day  606.2 drain/day  313.8 unpaid  24 evict 137 unemp   36% lock_days  42
+hardcore  MEAN       alive 36.5 inj/day  609.2 drain/day  301.4 unpaid  31.5 evict 121.8 unemp   32% lock_days  42.0

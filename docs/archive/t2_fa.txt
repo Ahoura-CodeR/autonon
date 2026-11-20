@@ -1,0 +1,30 @@
+Godot Engine v4.4.stable.official.4c311cbee - https://godotengine.org
+
+  PASS  digits: 12 and 08:30 become Persian digits
+  PASS  digits: decimal point between digits becomes the Persian separator
+  PASS  digits: a trailing point is left alone
+  PASS  every WorldBuilder name has a Persian form []
+  PASS  person: Aria
+  PASS  person: suffix letter B becomes the Persian letter
+  PASS  every activity id has a Persian infinitive []
+  PASS  every building name, type and job title is translated []
+  PASS  every world-event label is translated []
+  PASS  every archetype tag and trait is translated []
+  PASS  camera modes and quality names are translated []
+  PASS  describe: friendship_formed reads as a sentence (got: آریا و سارا دوست شدند)
+  PASS  describe: hired uses job and place names (got: کیان در مزرعهٔ سپیده‌دم به‌عنوان کشاورز استخدام شد)
+  PASS  describe: numbers are Persian (got: مینا به ۳ روز زندان محکوم شد)
+  PASS  describe: activity event uses the past tense of the infinitive (got: امید دعوا کرد (پارک کنار رود))
+  PASS  describe: a missing detail never leaves a raw {placeholder}
+  761 entries, 36 distinct actions; missing table: { "reasons": { "food_shortage": true, "storm": true, "routine": true, "job_search": true, "produce": true, "for_fun": true, "for_hunger": true, "work": true, "for_meaning": true, "business_distress": true, "routine_and_broke": true, "for_hunger_and_broke": true, "food": true, "for_fun_and_broke": true, "wage_cut": true } }
+  PASS  12-day run: no feed sentence contains Latin text (0 did)
+  PASS  Report.build: Persian title and no Latin text (0 lines did)
+    Latin text in story: - ۰۷:۲۴ [۶] یوناس جیب‌بری کرد (-) - دلیل: routine
+    Latin text in story: - ۰۸:۰۵ [۶] ویکتور جیب‌بری کرد (-) - دلیل: routine
+    Latin text in story: - ۰۱:۴۵ [۴] یارا به قرار رفت (-) - دلیل: for_fun
+    Latin text in story: - ۲۱:۴۰ [۴] نورا به قرار رفت (-) - دلیل: for_fun
+    Latin text in story: - ۰۶:۰۰ [۳] آفت محصول شروع شد - دلیل: food_shortage
+    Latin text in story: - ۰۶:۰۰ [۳] طوفان شروع شد - دلیل: storm
+  FAIL  Director.day_md: Persian and no Latin text (278 lines did)
+  missing table after report and story: { "reasons": { "food_shortage": true, "storm": true, "routine": true, "job_search": true, "produce": true, "for_fun": true, "for_hunger": true, "work": true, "for_meaning": true, "business_distress": true, "routine_and_broke": true, "for_hunger_and_broke": true, "food": true, "for_fun_and_broke": true, "wage_cut": true } }
+== 19 checks, 1 failed ==
