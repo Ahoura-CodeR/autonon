@@ -81,15 +81,21 @@ static func settle_wages(w: World, c: Citizen) -> void:
 
 
 # ---------------------------------------------------------------- employment
-static func can_hire(w: World, b: Building) -> bool:
-	if b.vacancies() <= 0:
-		return false
+## Cash a building needs before it can pass `can_hire()` for its next worker. One place, because
+## the lock loan below funds exactly this threshold: if the two disagree, the loan never unlocks.
+static func hire_threshold(b: Building) -> float:
 	var bill := b.wage_rate * 8.0 * float(b.employees.size() + 1)
 	# A shop with stock but no staff can never sell, so it can never afford staff again:
 	# let it hire down to its last coins and pay whatever it can from sales.
 	if b.employees.is_empty() and b.stock_of(sale_item(b)) >= 1.0:
-		return b.cash >= bill * 0.4
-	return b.cash >= bill * 1.2
+		return bill * 0.4
+	return bill * 1.2
+
+
+static func can_hire(w: World, b: Building) -> bool:
+	if b.vacancies() <= 0:
+		return false
+	return b.cash >= hire_threshold(b)
 
 
 static func offer_value(w: World, c: Citizen, b: Building) -> float:
@@ -211,12 +217,15 @@ static func exports(w: World) -> void:
 			w.count("exports", int(surplus))
 
 
-const PUBLIC_SERVICE := ["school", "library", "hospital", "court", "prison", "gym", "cinema", "bank"]
+const PUBLIC_SERVICE := ["school", "library", "hospital", "court", "prison", "gym", "cinema", "bank", "police"]
 
 
 ## The town hall funds the civic services, otherwise teaching and nursing go broke and quit.
 ## The grant is what the staff actually costs, so it scales with wages instead of being a
 ## fixed 6 per slot (which left every public employer permanently short and empty).
+## A service with no staff still gets one worker's day: it has no revenue of its own, so skipping
+## it (the old `employees.is_empty()` guard) locked it out of the budget and out of the job market
+## for good — measured as 10 permanently empty slots and 719 failed job searches in 30 days.
 ## A short treasury pays everyone the same share instead of draining the buildings that come first.
 static func service_grants(w: World) -> void:
 	var hall := w.first_of_type("townhall")
@@ -225,9 +234,11 @@ static func service_grants(w: World) -> void:
 	var need: Array = []
 	var total := 0.0
 	for b in w.building_list:
-		if not (b.type in PUBLIC_SERVICE) or b.employees.is_empty():
+		if not (b.type in PUBLIC_SERVICE):
 			continue
-		var grant := b.wage_rate * 8.0 * float(b.employees.size())
+		if b.employees.is_empty() and b.cash >= hire_threshold(b):
+			continue    # it can already pay its first worker; don't hand it money it does not need
+		var grant := b.wage_rate * 8.0 * float(maxi(1, b.employees.size()))
 		need.append({"b": b, "g": grant})
 		total += grant
 	if total < 0.01:
@@ -258,10 +269,12 @@ static func public_works(w: World) -> void:
 
 
 ## Anti-deadlock for shops: a producer/seller with no staff and no cash can neither hire nor buy
-## stock, so it stays shut for good. The town hall lends it one day of one worker's pay, as a
-## wage_debt that is repaid out of later profit (see daily_business). The loan is a transfer, never
-## new money, only issued while the hall can spare it, and logged, so a city whose treasury is also
-## empty still locks up for real. Set economy.lock_loan_share to 0 to switch it off.
+## stock, so it stays shut for good. The town hall tops it up to the exact cash `can_hire()` asks
+## for, as a wage_debt that is repaid out of later profit (see daily_business). It may take several
+## days of this while the debt stays under twice that threshold; after that it is on its own. The
+## loan is a transfer, never new money, only issued while the hall can spare it, and logged, so a
+## city whose treasury is also empty still locks up for real. Set economy.lock_loan_share to 0 to
+## switch it off.
 static func unlock_stalled(w: World) -> void:
 	var share := w.ec("lock_loan_share")
 	var hall := w.first_of_type("townhall")
@@ -270,12 +283,19 @@ static func unlock_stalled(w: World) -> void:
 	for b in w.building_list:
 		if b == hall or b.job_cap <= 0 or not (b.type in ["market", "cafe", "farm", "workshop"]):
 			continue
-		if not b.employees.is_empty() or b.wage_debt > 0.0 or b.strike_active(w.tick):
+		if not b.employees.is_empty() or b.strike_active(w.tick):
 			continue
-		var one_day := b.wage_rate * 8.0
-		if b.cash >= one_day * 0.4:
+		# Lend up to the exact threshold `can_hire()` tests, otherwise the shop reaches a smaller
+		# number, still cannot hire, and the help is wasted. Repeated days are allowed while the
+		# debt stays under twice that threshold — the old `wage_debt > 0` gate made the loan
+		# one-shot, and a shop that took it once and never sold could never be lent to again
+		# (measured: 1 loan in 30 days, 2 dead markets). Past the cap the shop is on its own.
+		var need := hire_threshold(b)
+		if b.cash >= need or b.wage_debt >= need * 2.0:
 			continue
-		var loan := one_day * share
+		var loan := minf(need - b.cash, b.wage_rate * 8.0 * share)
+		if loan < 1.0:
+			continue
 		if hall.cash < loan + w.ec("lock_loan_hall_reserve"):
 			continue
 		hall.cash -= loan

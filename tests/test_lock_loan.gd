@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run: godot --headless --path . -s res://tests/test_lock_loan.gd
-## A staffless, cashless shop is lent one worker-day by the town hall (a transfer, never new money);
-## an empty treasury leaves it locked, and the loan is not re-issued while the debt stands.
+## A staffless, cashless shop is topped up by the town hall towards the cash can_hire() wants
+## (a transfer, never new money); an empty treasury leaves it locked, and the help stops once the
+## outstanding wage_debt reaches twice that threshold.
 
 var checks := 0
 var failures := 0
@@ -37,14 +38,22 @@ func _init() -> void:
 	var hall: Building = w.building_list[0]
 	var shop: Building = w.building_list[1]
 	var before := hall.cash + shop.cash
+	var need := Economy.hire_threshold(shop)
+	var share_cap := 3.5 * 8.0 * w.ec("lock_loan_share")
 	Economy.unlock_stalled(w)
-	check(shop.cash > 0.0 and absf(shop.cash - 3.5 * 8.0 * w.ec("lock_loan_share")) < 0.0001, "locked shop gets a loan of lock_loan_share x one worker-day")
+	check(shop.cash > 0.0 and absf(shop.cash - minf(need, share_cap)) < 0.0001, "locked shop is topped up to the hire threshold, capped by lock_loan_share")
 	check(absf(hall.cash + shop.cash - before) < 0.000001, "loan is a transfer: total money unchanged")
 	check(absf(shop.wage_debt - shop.cash) < 0.000001, "loan is booked as wage_debt to be repaid")
 	check(Economy.can_hire(w, shop) or shop.stock_of(Economy.sale_item(shop)) < 1.0, "a stocked shop can hire after the loan")
+	# One worker-day is not always the whole threshold, so a still-locked shop may be topped up
+	# again on a later day — but not forever: the debt cap ends the help.
 	var cash_after := shop.cash
 	Economy.unlock_stalled(w)
-	check(absf(shop.cash - cash_after) < 0.000001, "no second loan while a debt stands")
+	check(shop.cash > cash_after, "a shop still short of the threshold can be topped up again")
+	shop.cash = 0.0
+	shop.wage_debt = need * 2.0
+	Economy.unlock_stalled(w)
+	check(shop.cash == 0.0, "no loan once the debt reaches twice the hire threshold")
 
 	var poor := fixture(10.0)
 	Economy.unlock_stalled(poor)
