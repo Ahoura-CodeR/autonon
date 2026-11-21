@@ -90,10 +90,12 @@ func _ramp() -> void:
 	check(is_equal_approx(w.drama("crime_mult"), 0.2), "crime_mult is scaled by the ramp")
 	check(is_equal_approx(w.drama("event_mult"), 0.2), "event_mult is scaled by the ramp")
 	check(is_equal_approx(w.drama("arrest_base_chance", 0.12), 0.12), "keys outside the ramp are untouched")
+	check(int(w.drama("max_daily_crimes", 2.0)) == 0, "day 1 allows no crime at all, which is what act 1 needs")
 	w.run_ticks(World.TICKS_PER_DAY * 4)
 	check(w.ramp_factor() == 0.6, "day 5 is at 0.6")
 	w.run_ticks(World.TICKS_PER_DAY * 5)
 	check(w.ramp_factor() == 1.0, "day 10 reaches full strength")
+	check(int(w.drama("max_daily_crimes", 2.0)) == 2, "and day 10 gets the whole daily crime budget back")
 
 	var b := World.new_game(7)
 	check(b.set_profile("balanced"), "balanced still exists")

@@ -91,7 +91,9 @@ func mod(key: String) -> float:
 ## carry `ramp: [[day, factor], ...]`: a step curve that scales the intensity keys with the day, so a
 ## story run opens calm and ends loud. Profiles without a ramp (balanced, hardcore, calm, chaos) are
 ## multiplied by 1.0 and therefore behave exactly as before.
-const RAMPED := ["crime_mult", "event_mult", "murder_mortality"]
+## max_daily_crimes is in here because the daily crime budget, not only the crime rate, is what makes
+## day 1 loud: at 0.2 of a budget of 2 the city is allowed zero crimes, which is what act 1 needs.
+const RAMPED := ["crime_mult", "event_mult", "murder_mortality", "max_daily_crimes"]
 
 
 ## Drama knobs: the active profile (calm / balanced / chaos) overrides the base values in cfg["drama"].
