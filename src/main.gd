@@ -72,7 +72,7 @@ func _ready() -> void:
 	if _args.has("speed"):
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
-		hud.visible = false
+		hud.hide_panels(true)   # panels only: the subtitle stays
 	if int(_args.get("portrait", "0")) == 1:
 		DisplayServer.window_set_size(Vector2i(1080, 1920))
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
