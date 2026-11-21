@@ -9,15 +9,15 @@ const QUALITY_HIGH := 2
 
 # hour, sun colour/energy, ambient colour/energy, sky brightness, fog colour, lamp factor
 const KEYS: Array = [
-	{"h": 0.0, "sun": "#6f5f9c", "e": 0.10, "amb": "#3b3358", "ae": 0.34, "bg": 0.24, "fog": "#2a2340", "night": 1.0},
-	{"h": 4.8, "sun": "#6f5f9c", "e": 0.10, "amb": "#3b3358", "ae": 0.34, "bg": 0.24, "fog": "#2a2340", "night": 1.0},
+	{"h": 0.0, "sun": "#8a83bd", "e": 0.20, "amb": "#6f6a96", "ae": 0.68, "bg": 0.44, "fog": "#454060", "night": 1.0},
+	{"h": 4.8, "sun": "#8a83bd", "e": 0.20, "amb": "#6f6a96", "ae": 0.68, "bg": 0.44, "fog": "#454060", "night": 1.0},
 	{"h": 6.4, "sun": "#ffb07a", "e": 0.62, "amb": "#7a6f86", "ae": 0.5, "bg": 0.45, "fog": "#6b5350", "night": 0.5},
 	{"h": 9.0, "sun": "#ffe7c4", "e": 0.9, "amb": "#d3e0d6", "ae": 0.42, "bg": 1.0, "fog": "#bfcdbe", "night": 0.0},
 	{"h": 15.5, "sun": "#fff2dc", "e": 0.94, "amb": "#d3e0d6", "ae": 0.42, "bg": 1.0, "fog": "#bcc9b8", "night": 0.0},
 	{"h": 18.2, "sun": "#ffb070", "e": 0.85, "amb": "#a8887a", "ae": 0.5, "bg": 0.62, "fog": "#a97e64", "night": 0.2},
-	{"h": 19.6, "sun": "#a87a92", "e": 0.30, "amb": "#4f4b64", "ae": 0.30, "bg": 0.30, "fog": "#433f55", "night": 0.7},
-	{"h": 21.0, "sun": "#6f5f9c", "e": 0.10, "amb": "#3b3358", "ae": 0.34, "bg": 0.24, "fog": "#2a2340", "night": 1.0},
-	{"h": 24.0, "sun": "#6f5f9c", "e": 0.10, "amb": "#3b3358", "ae": 0.34, "bg": 0.24, "fog": "#2a2340", "night": 1.0},
+	{"h": 19.6, "sun": "#b98aa6", "e": 0.38, "amb": "#6b5f86", "ae": 0.42, "bg": 0.42, "fog": "#4c4462", "night": 0.7},
+	{"h": 21.0, "sun": "#8a83bd", "e": 0.20, "amb": "#6f6a96", "ae": 0.68, "bg": 0.44, "fog": "#454060", "night": 1.0},
+	{"h": 24.0, "sun": "#8a83bd", "e": 0.20, "amb": "#6f6a96", "ae": 0.68, "bg": 0.44, "fog": "#454060", "night": 1.0},
 ]
 
 signal quality_changed

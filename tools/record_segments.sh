@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Records every story segment for the CIVITAS video, one after another, each starting at its own
+# city day and hour (--start-day / --start-hour), and leaves the cut-list beside it.
+# Run: bash tools/record_segments.sh [720|1080]
+set -u
+RES="${1:-720}"
+if [ "$RES" = "1080" ]; then RES_ARG="1920x1080"; else RES_ARG="1280x720"; fi
+GR="${GODOT:-C:/Users/Ahoura/Desktop/Godot_v4.4-stable_win64.exe}"
+FF="${FFMPEG:-C:/Users/Ahoura/AppData/Local/hermes/tools/ffmpeg-9.0.1-win32-x64/bin/ffmpeg}"
+PROJ="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+FRAMES_DIR="${LOCALAPPDATA:-/tmp}/Temp/segs"
+mkdir -p "$FRAMES_DIR" "$PROJ/recordings" "$PROJ/out"
+
+# name day hour speed seconds   (a city day is 43.2 s of video at 10x, 216 s at 2x, 432 s at 1x)
+SEGMENTS="
+life 1 8 2 45
+layoff 4 6 1 30
+arrest1 5 6 1 30
+sentence 6 5 1 25
+arrest2 14 7 1 30
+verdict 15 5 1 25
+"
+
+run_one() {
+	local name="$1" day="$2" hour="$3" speed="$4" secs="$5"
+	local frames=$(( secs * 30 ))
+	echo "=== $name: day=$day hour=$hour speed=$speed ${secs}s"
+	rm -f "$PROJ/out/highlights.md" "$PROJ/out/narration.md"
+	timeout 1200 "$GR" --path "$PROJ" --write-movie "$PROJ/recordings/seg_${name}.avi" \
+		--fixed-fps 30 --resolution "$RES_ARG" --quit-after "$frames" -- \
+		--seed=18 --camera=3 --speed="$speed" --profile=story --hideui=1 --litnight=1 \
+		--start-day="$day" --start-hour="$hour" > "${TMPDIR:-/tmp}/seg_${name}.log" 2>&1
+	echo "exit=$? $(grep -a '^skip to' "${TMPDIR:-/tmp}/seg_${name}.log" || true)"
+	cp "$PROJ/out/highlights.md" "$PROJ/out/seg_${name}.highlights.md" 2>/dev/null || true
+	cp "$PROJ/out/narration.md" "$PROJ/out/seg_${name}.narration.md" 2>/dev/null || true
+	local t
+	for t in 3 $(( secs / 2 )) $(( secs - 2 )); do
+		"$FF" -v error -ss "$t" -i "$PROJ/recordings/seg_${name}.avi" -frames:v 1 \
+			-y "$FRAMES_DIR/${name}_${t}.png" 2>/dev/null || true
+	done
+}
+
+echo "$SEGMENTS" | while read -r name day hour speed secs; do
+	[ -z "${name:-}" ] && continue
+	run_one "$name" "$day" "$hour" "$speed" "$secs"
+done
+
+echo "=== files"
+ls -la "$PROJ/recordings"/seg_*.avi "$PROJ/out"/seg_*.highlights.md 2>/dev/null
+echo "=== done"

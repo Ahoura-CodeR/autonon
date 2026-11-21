@@ -698,15 +698,18 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			rig.position.y = lerpf(rig.position.y, 0.24, minf(1.0, dt * 6.0))
 			return
 		"sneak_grab":
-			# Crouched, reaching low, head scanning: reads as theft from the default camera distance.
+			# Two beats: crouch and scan, then reach down and pull the hand back fast. One slow cycle
+			# per ~2 s so the grab still reads in a 40 px tall figure at the default camera distance.
 			var scan := sin(_time * 2.2 + float(c.id))
-			_ease_x(rig.leg_l, -1.05, dt)
-			_ease_x(rig.leg_r, -0.95, dt)
+			var beat := fmod(_time * 0.5 + float(c.id) * 0.37, 1.0)
+			var snatch := 1.0 - absf(beat * 2.0 - 1.0)
+			_ease_x(rig.leg_l, -1.05 - snatch * 0.20, dt)
+			_ease_x(rig.leg_r, -0.95 - snatch * 0.20, dt)
 			_ease_x(rig.arm_l, -1.40 + scan * 0.10, dt)
-			_ease_x(rig.arm_r, -1.25 - scan * 0.10, dt)
-			_ease_x(rig.torso, 0.45, dt)
-			rig.position.y = lerpf(rig.position.y, -0.24, minf(1.0, dt * 7.0))
-			rig.head.rotation.z = scan * 0.24
+			_ease_x(rig.arm_r, -1.25 - snatch * 0.80, dt)
+			_ease_x(rig.torso, 0.45 + snatch * 0.20, dt)
+			rig.position.y = lerpf(rig.position.y, -0.24 - snatch * 0.09, minf(1.0, dt * 7.0))
+			rig.head.rotation.z = scan * 0.24 - snatch * 0.12
 		"offer":
 			# Both arms straight out at chest height: gift, bribe, a paper being handed over.
 			var bob := sin(_time * 3.4 + float(c.id))
@@ -718,24 +721,27 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			rig.position.y = 0.02 + bob * 0.01
 			rig.head.rotation.z = 0.0
 		"lean_love":
-			# Whole body tilted towards the partner, one arm half raised, slow sway.
+			# Leans towards the partner and eases back on a slow cycle, the raised arm following the
+			# lean: a date has to look like a conversation, not two statues at a table.
 			var sway := sin(_time * 1.5 + float(c.id))
+			var near := 0.5 + 0.5 * sin(_time * 0.85 + float(c.id) * 0.7)
 			_ease_x(rig.leg_l, 0.10, dt)
 			_ease_x(rig.leg_r, -0.10, dt)
-			_ease_x(rig.arm_l, -1.05 + sway * 0.08, dt)
-			_ease_x(rig.arm_r, -0.45, dt)
-			_ease_x(rig.torso, 0.28, dt)
-			rig.position.y = 0.0
-			rig.head.rotation.z = 0.14 + sway * 0.05
+			_ease_x(rig.arm_l, -1.05 - near * 0.28 + sway * 0.08, dt)
+			_ease_x(rig.arm_r, -0.45 - near * 0.12, dt)
+			_ease_x(rig.torso, 0.28 + near * 0.16, dt)
+			rig.position.y = -0.01 + near * 0.012
+			rig.head.rotation.z = 0.14 + sway * 0.05 + near * 0.09
 		"kiss":
 			var lean := sin(_time * 1.2 + float(c.id))
+			var pulse := 0.5 + 0.5 * sin(_time * 1.6 + float(c.id) * 0.9)
 			_ease_x(rig.leg_l, 0.06, dt)
 			_ease_x(rig.leg_r, -0.06, dt)
 			_ease_x(rig.arm_l, -1.15 + lean * 0.05, dt)
 			_ease_x(rig.arm_r, -1.15 - lean * 0.05, dt)
-			_ease_x(rig.torso, 0.32, dt)
-			rig.position.y = -0.02
-			rig.head.rotation.z = 0.18
+			_ease_x(rig.torso, 0.32 + pulse * 0.12, dt)
+			rig.position.y = -0.02 - pulse * 0.012
+			rig.head.rotation.z = 0.18 + pulse * 0.10
 		"point_argue":
 			# One arm jabbing forward fast, the other down, weight on the back foot: no blows thrown.
 			var jab := sin(_time * 7.5 + float(c.id))
@@ -773,6 +779,17 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.torso, 0.0, dt)
 			rig.position.y = sin(_time * 2.2 + float(c.id)) * 0.006
 			rig.head.rotation.z = sin(_time * 0.9 + float(c.id)) * 0.05     # idle head tilt
+	# Alive layer on top of whatever pose won: breathing, weight shift, a slow glance. Without it a
+	# citizen standing or sitting still is a statue on screen, which is what a recording exposes.
+	var breath := sin(_time * 1.9 + float(c.id) * 1.1)
+	var shift := sin(_time * 0.7 + float(c.id) * 2.3)
+	var glance := sin(_time * 0.47 + float(c.id) * 0.9)
+	rig.position.y += breath * 0.014
+	rig.torso.rotation.y = lerpf(rig.torso.rotation.y, shift * 0.11, minf(1.0, dt * 5.0))
+	rig.head.rotation.y = lerpf(rig.head.rotation.y, glance * 0.30, minf(1.0, dt * 3.5))
+	rig.head.rotation.x = lerpf(rig.head.rotation.x, breath * 0.06 - 0.02, minf(1.0, dt * 5.0))
+	rig.arm_l.rotation.z = lerpf(rig.arm_l.rotation.z, 0.09 + shift * 0.10, minf(1.0, dt * 4.0))
+	rig.arm_r.rotation.z = lerpf(rig.arm_r.rotation.z, -0.09 - shift * 0.10, minf(1.0, dt * 4.0))
 	rig.rotation.x = lerpf(rig.rotation.x, 0.0, minf(1.0, dt * 6.0))
 
 ## Mouth and brows follow Citizen.mood_key; only touched when the mood changes.

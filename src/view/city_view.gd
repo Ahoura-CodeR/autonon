@@ -936,31 +936,46 @@ func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
 ## A revealed shell is dithered, not hidden: the building keeps its outline, the room inside shows
 ## through it, and a camera that ends up inside a shell still sees the city instead of black.
 ## Alpha hash is the one transparency mode that needs no depth sorting (see the note below).
-const REVEAL_ALPHA := 0.35
+## Gradual, distance-driven fade: at FADE_FAR the shell is solid, at FADE_NEAR a faint dither,
+## so a building thins out as the camera closes in instead of popping away in one frame.
+const FADE_NEAR := 18.0
+const FADE_FAR := 55.0
+const FADE_MIN := 0.08
 
 
-func _set_shell(item: Dictionary, hide: bool, fade: bool) -> void:
+func _fade_for(dist: float) -> float:
+	if dist >= FADE_FAR:
+		return 1.0
+	return lerpf(FADE_MIN, 1.0, clampf((dist - FADE_NEAR) / (FADE_FAR - FADE_NEAR), 0.0, 1.0))
+
+
+## Sets how see-through one shell is. Alpha hash needs no depth sorting; shadows are switched off as
+## soon as the shell thins, otherwise the roof keeps the room dark (measured: 6 black frames of 12).
+func _set_shell_alpha(item: Dictionary, a: float) -> void:
+	var dithered := a < 0.999
 	var mats: Array = item.get("mats", [])
 	if mats.is_empty():
 		for node in item.get("shell", []):
 			if is_instance_valid(node):
-				(node as Node3D).visible = not (hide or fade)
+				(node as Node3D).visible = a > 0.5
 		return
 	for m in mats:
 		var mat := m as StandardMaterial3D
 		if mat == null:
 			continue
-		if fade:
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
-			mat.albedo_color.a = REVEAL_ALPHA
-		else:
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			mat.albedo_color.a = 1.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH if dithered else BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.albedo_color.a = a
 	for node in item.get("shell", []):
 		if is_instance_valid(node):
-			# Hiding the target's shell is what lets the sun into the room; a dithered shell would keep
-			# the room in shadow (measured: 3 of 12 usable frames that way, 9 of 12 when the roof goes).
-			(node as Node3D).visible = not hide
+			var geo := node as GeometryInstance3D
+			if geo != null:
+				geo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if a < 0.9 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var bulb: OmniLight3D = item.get("bulb")
+	if is_instance_valid(bulb):
+		bulb.visible = a < 0.6
+	var roof_sign: Node3D = item.get("sign")
+	if is_instance_valid(roof_sign):
+		roof_sign.visible = a > 0.9
 
 
 ## Opening every occupied building at once made whole blocks disappear and left the
@@ -1025,20 +1040,13 @@ func _update_cutaway() -> void:
 		break
 	for item in _cut:
 		var bid := int(item.get("building_id", -1))
-		var hide := bid == reveal_bid
-		var fade := not hide and bid == cam_bid
-		var shown := hide or fade
-		if hide == bool(item.get("revealed", false)) and fade == bool(item.get("faded", false)):
+		var a := 1.0
+		if bid == reveal_bid or bid == cam_bid:
+			a = _fade_for(cam.global_position.distance_to(item["center"]))
+		if absf(a - float(item.get("alpha", 1.0))) < 0.02:
 			continue
-		item["revealed"] = hide
-		item["faded"] = fade
-		_set_shell(item, hide, fade)
-		var bulb: OmniLight3D = item.get("bulb")
-		if is_instance_valid(bulb):
-			bulb.visible = shown
-		var roof_sign: Node3D = item.get("sign")
-		if is_instance_valid(roof_sign):
-			roof_sign.visible = not shown
+		item["alpha"] = a
+		_set_shell_alpha(item, a)
 
 
 var _trees: Array = []
