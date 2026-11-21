@@ -11,6 +11,7 @@ const PITCH_BACK := 0.60
 const MIN_DIST := 9.0
 const MAX_DIST := 95.0
 const SHOT_SECONDS := 7.0
+const DIRECTOR_MIN_EYE := 14.0  # metres: below this the director's eye sits inside the building it films
 
 var mode: int = Mode.FREE
 var focus_dist := 38.0
@@ -136,7 +137,10 @@ func _center() -> Vector3:
 
 
 func _offset() -> Vector3:
-	return Vector3(0.0, _dist * PITCH_UP, _dist * PITCH_BACK)
+	var eye := _dist * PITCH_UP
+	if mode == Mode.DIRECTOR:
+		eye = maxf(eye, DIRECTOR_MIN_EYE)   # close shots get steeper instead of dropping through the roof
+	return Vector3(0.0, eye, _dist * PITCH_BACK)
 
 
 func _unhandled_input(event: InputEvent) -> void:
