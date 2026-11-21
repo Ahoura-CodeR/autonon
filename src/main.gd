@@ -151,7 +151,13 @@ func _offer_shot(e: Dictionary) -> void:
 	if spec.is_empty():
 		return
 	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
-	if c == null or not c.alive or c.inside:
+	if c == null or not c.alive:
+		return
+	if c.inside:
+		# At night an indoor scene is filmed from outside, at the building; by day it is dropped as before.
+		var out := _night_exterior_shot(c)
+		if not out.is_empty():
+			camera.push_event(e, out["pos"], float(out["dist"]), world.tick)
 		return
 	var pos := Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5)
 	var dist := _cam_solo_dist
@@ -161,6 +167,32 @@ func _offer_shot(e: Dictionary) -> void:
 		if mate != null:
 			pos = (pos + Vector3(mate.pos.x + 0.5, 0.0, mate.pos.y + 0.5)) * 0.5
 	camera.push_event(e, pos, dist, world.tick)
+
+
+## Wide enough that the camera sits more than 25 m from the building, which is where CityView's
+## cutaway stops opening the roof (city_view.gd, active_distance < 25): the shot stays an exterior.
+const NIGHT_EXTERIOR_DIST := 26.0
+
+
+## Framing for an event whose actor is indoors after dark: the outside of that same building.
+## Empty when it is daytime or the building is unknown, and the caller then offers no shot.
+func _night_exterior_shot(c: Citizen) -> Dictionary:
+	if not _is_night():
+		return {}
+	var bid := int(c.act.get("building", -1))
+	if bid < 0 or not world.buildings.has(bid):
+		return {}
+	var b: Building = world.buildings[bid]
+	var ctr := b.zone.get_center()
+	return {"pos": Vector3(ctr.x, 0.0, ctr.y), "dist": maxf(_cam_solo_dist, NIGHT_EXTERIOR_DIST)}
+
+
+## Dark as the lighting sees it (night factor >= 0.7 is dusk to just before sunrise); the clock is the fallback.
+func _is_night() -> bool:
+	if view != null and view.lighting != null:
+		return view.lighting.night >= 0.7
+	var h := float(world.minute_of_day()) / 60.0
+	return h >= 19.6 or h < 5.6
 
 
 ## Title for the J/K toast: the activity's Persian name, or the event's, never a Latin key.
