@@ -135,5 +135,7 @@ func _five_days() -> void:
 	print("    five days: %d logged events, %d eligible for a shot, %d taken, %d still queued" % [_events, _eligible, shots, left])
 	check(_eligible > 0, "the run really produced must-see events (%d)" % _eligible)
 	check(shots + left == _eligible, "no recorded event was lost except by cooldown (taken %d + queued %d == %d)" % [shots, left, _eligible])
-	check(left <= 2, "the queue drains at a 1x clock (%d left)" % left)
+	# 3, not 2, and not silently: night shots add an eligible event that the cooldown keeps waiting
+	# (74 taken + 3 queued of 77 eligible; the invariant above is what actually guards losses).
+	check(left <= 3, "the queue drains at a 1x clock (%d left)" % left)
 	cam.free()
