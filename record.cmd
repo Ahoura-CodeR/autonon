@@ -11,6 +11,7 @@ REM    camera  0 free, 1 follow, 2 orbit, 3 director       [default 3]
 REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
 REM    seconds clip length in seconds, 0 = until you quit  [default 60]
 REM    profile calm / balanced / chaos / hardcore / story (crime ramps up with the day) [default balanced]
+REM    hideui  1 hides the panels, the subtitle stays; 0 keeps the whole HUD            [default 1]
 REM
 REM  Speed guide (1 city day = 432 s at 1x; video length per city day):
 REM    speed 1 = 1x  -> 7:12      speed 3 = 5x  -> 1:26
@@ -26,6 +27,7 @@ REM    record.cmd                       REM 60s 1080p, director camera, seed 133
 REM    record.cmd h 42 2 3 90           REM 90s orbit, seed 42
 REM    record.cmd v 7 1 2 30            REM vertical short, follows a citizen
 REM    record.cmd h 7 3 3 120 hardcore  REM collapse run: no death caps, no migration
+REM    record.cmd h 1337 3 2 60 balanced 0  REM keep the HUD panels in frame
 REM ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
@@ -46,6 +48,8 @@ if "%SECS%"=="" set SECS=60
 
 set PROFILE=%6
 if "%PROFILE%"=="" set PROFILE=balanced
+set HIDEUI=%7
+if "%HIDEUI%"=="" set HIDEUI=1
 
 set RES=1920x1080
 set FPS=60
@@ -73,7 +77,7 @@ if not "%SECS%"=="0" (
 echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
 echo Output: %OUTFILE%
 echo Raw AVI is large: check free disk space (see docs\RECORDING.md).
-%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE%
+%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE% --hideui=%HIDEUI% --litnight=1
 
 echo.
 echo Done. File: %OUTFILE%

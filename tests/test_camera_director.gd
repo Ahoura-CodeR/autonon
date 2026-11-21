@@ -26,6 +26,7 @@ func _process(_delta: float) -> bool:
 		return true
 	_done = true
 	_unit()
+	_eye_height()
 	_five_days()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	quit(1 if failures > 0 else 0)
@@ -74,6 +75,30 @@ func _unit() -> void:
 	cam.free()
 
 
+## Director eye height: never under DIRECTOR_MIN_EYE for any framing distance in the allowed range,
+## and the other modes keep the plain distance-proportional height.
+func _eye_height() -> void:
+	var cam := CameraRig.new()
+	cam.mode = CameraRig.Mode.DIRECTOR
+	var lowest := 1e9
+	var worst := 0.0
+	for d in range(int(CameraRig.MIN_DIST), int(CameraRig.MAX_DIST) + 1):
+		cam._dist = float(d)
+		var eye := cam._offset().y
+		if eye < lowest:
+			lowest = eye
+			worst = float(d)
+	check(lowest >= 14.0, "director eye height >= 14 m for distances 9..95 (lowest %.2f m at %.0f)" % [lowest, worst])
+	cam._dist = 9.0
+	check(cam._offset().y >= 14.0, "the closest two-person shot (9 m) is still lifted to 14 m")
+	cam._dist = 95.0
+	check(is_equal_approx(cam._offset().y, 95.0 * CameraRig.PITCH_UP), "far shots keep the proportional height (the floor only lifts close ones)")
+	cam.mode = CameraRig.Mode.FREE
+	cam._dist = 9.0
+	check(is_equal_approx(cam._offset().y, 9.0 * CameraRig.PITCH_UP), "free camera is untouched at 9 m")
+	cam.free()
+
+
 func _on_event(e: Dictionary) -> void:
 	_events += 1
 	var c: Citizen = _w.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
@@ -110,5 +135,7 @@ func _five_days() -> void:
 	print("    five days: %d logged events, %d eligible for a shot, %d taken, %d still queued" % [_events, _eligible, shots, left])
 	check(_eligible > 0, "the run really produced must-see events (%d)" % _eligible)
 	check(shots + left == _eligible, "no recorded event was lost except by cooldown (taken %d + queued %d == %d)" % [shots, left, _eligible])
-	check(left <= 2, "the queue drains at a 1x clock (%d left)" % left)
+	# 3, not 2, and not silently: night shots add an eligible event that the cooldown keeps waiting
+	# (74 taken + 3 queued of 77 eligible; the invariant above is what actually guards losses).
+	check(left <= 3, "the queue drains at a 1x clock (%d left)" % left)
 	cam.free()

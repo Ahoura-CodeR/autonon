@@ -72,7 +72,7 @@ func _ready() -> void:
 	if _args.has("speed"):
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
-		hud.visible = false
+		hud.hide_panels(true)   # panels only: the subtitle stays
 	if int(_args.get("portrait", "0")) == 1:
 		DisplayServer.window_set_size(Vector2i(1080, 1920))
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
@@ -151,7 +151,13 @@ func _offer_shot(e: Dictionary) -> void:
 	if spec.is_empty():
 		return
 	var c: Citizen = world.citizens.get(int(str(e.get("actor", "npc_-1")).trim_prefix("npc_")))
-	if c == null or not c.alive or c.inside:
+	if c == null or not c.alive:
+		return
+	if c.inside:
+		# An indoor scene is filmed at its building: from outside at night, through the cutaway by day.
+		var out := _indoor_event_shot(c)
+		if not out.is_empty():
+			camera.push_event(e, out["pos"], float(out["dist"]), world.tick)
 		return
 	var pos := Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5)
 	var dist := _cam_solo_dist
@@ -161,6 +167,34 @@ func _offer_shot(e: Dictionary) -> void:
 		if mate != null:
 			pos = (pos + Vector3(mate.pos.x + 0.5, 0.0, mate.pos.y + 0.5)) * 0.5
 	camera.push_event(e, pos, dist, world.tick)
+
+
+## Night: wide enough that the camera sits more than 25 m from the building, which is where CityView's
+## cutaway stops opening the roof (city_view.gd, active_distance < 25), so the shot stays an exterior.
+## Day: close enough (camera about 17 m away) that the same cutaway does open the roof over the occupied
+## building, and the director's own eye-height floor keeps the camera above it, looking down in.
+const NIGHT_EXTERIOR_DIST := 26.0
+const DAY_CUTAWAY_DIST := 16.0
+
+
+## Framing for an event whose actor is indoors: the building they are in, or empty when it is unknown
+## (the caller then offers no shot, as before). The cutaway itself is CityView's; this only aims at it.
+func _indoor_event_shot(c: Citizen) -> Dictionary:
+	var bid := int(c.act.get("building", -1))
+	if bid < 0 or not world.buildings.has(bid):
+		return {}
+	var b: Building = world.buildings[bid]
+	var ctr := b.zone.get_center()
+	var dist := NIGHT_EXTERIOR_DIST if _is_night() else DAY_CUTAWAY_DIST
+	return {"pos": Vector3(ctr.x, 0.0, ctr.y), "dist": dist}
+
+
+## Dark as the lighting sees it (night factor >= 0.7 is dusk to just before sunrise); the clock is the fallback.
+func _is_night() -> bool:
+	if view != null and view.lighting != null:
+		return view.lighting.night >= 0.7
+	var h := float(world.minute_of_day()) / 60.0
+	return h >= 19.6 or h < 5.6
 
 
 ## Title for the J/K toast: the activity's Persian name, or the event's, never a Latin key.

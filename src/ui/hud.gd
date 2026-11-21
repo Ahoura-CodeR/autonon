@@ -116,7 +116,10 @@ func _build_caption() -> void:
 	caption.add_theme_constant_override("outline_size", 6)
 	caption.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
 	caption.visible = false
-	root.add_child(caption)
+	# Child of the layer, not of `root`, so hide_panels() can hide every panel and leave the subtitle up.
+	# It no longer inherits root's theme, so hand it over (the Persian font lives there).
+	caption.theme = root.theme
+	add_child(caption)
 
 
 ## Show one line of narration under the shot. `seconds` is how long it stays up.
@@ -126,6 +129,13 @@ func show_caption(text: String, seconds: float = 6.0) -> void:
 	caption.text = text
 	caption.visible = caption_on
 	_caption_left = seconds
+
+
+## --hideui=1: hide every panel, toast and day card but not the subtitle (which sits beside `root`).
+## H and the thumbnail mode still hide the whole layer, subtitle included.
+func hide_panels(on: bool = true) -> void:
+	if root != null:
+		root.visible = not on
 
 
 func toggle_caption() -> bool:

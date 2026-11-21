@@ -978,7 +978,9 @@ func _update_cutaway() -> void:
 			active_distance = cam.global_position.distance_to(centre)
 			break
 	var active_bid := int(_cut[active_index].get("building_id", -1)) if active_index >= 0 else -1
-	var reveal_bid := active_bid if occupied.has(active_bid) and active_distance < 25.0 and nearest_distance < 8.0 else -1
+	# 34 m and 14 m, not the old 25 and 8: the director frames an interior from 26 m (main.gd
+	# NIGHT_EXTERIOR_DIST), so the shell never opened and the shot read as a black wall from inside.
+	var reveal_bid := active_bid if occupied.has(active_bid) and active_distance < 34.0 and nearest_distance < 14.0 else -1
 	for item in _cut:
 		var bid := int(item.get("building_id", -1))
 		var reveal := bid == reveal_bid
