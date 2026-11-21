@@ -20,6 +20,17 @@ func _init() -> void:
 	var w := World.new_game(seed_value)
 	w.set_profile("story")
 	w.run_ticks(World.TICKS_PER_DAY * days)
+	var dump := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dump="):
+			dump = a.get_slice("=", 1)
+	if dump != "":
+		var f := FileAccess.open(dump, FileAccess.WRITE)
+		if f != null:
+			for e in w.eventlog.entries:
+				f.store_line(JSON.stringify(e))
+			f.close()
+			print("dumped ", w.eventlog.entries.size(), " entries to ", dump)
 	var v := StoryActs.judge(w.eventlog.entries, StoryActs.load_config())
 	print("seed=", seed_value, " days=", days, " verdict=", StoryActs.report(v))
 	for r in v["acts"]:

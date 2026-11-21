@@ -41,12 +41,13 @@
     },
     {
       "id": 5,
-      "title": "فاجعه",
+      "title": "اوج: دستگیری و دادگاه (بحران معیشتی)",
       "from": 12,
       "to": 16,
       "peak": true,
       "steps": [
-        { "any": ["murder", "investigation_started", "building_fire", "hunger_crisis"] }
+        { "any": ["arrested"] },
+        { "any": ["trial_verdict", "sentenced"], "min_days_after": 0 }
       ]
     }
   ]

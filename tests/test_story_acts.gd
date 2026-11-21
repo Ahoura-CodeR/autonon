@@ -30,7 +30,8 @@ func _entry(day: int, action: String, actor := "npc_01", reason := "") -> Dictio
 
 
 ## A log that plays all five acts in order: calm, job loss then a bond, the same person going broke
-## and stealing, the city reacting, then a disaster.
+## and stealing, the city reacting, then the arrest and the courtroom, which is this project's
+## substitute for the disaster act (no seed had a murder or a fire; see data/story_acts.json).
 func _good() -> Array:
 	return [
 		_entry(2, "day_summary", "world"),
@@ -39,7 +40,8 @@ func _good() -> Array:
 		_entry(7, "low_funds", "npc_01", "expenses_exceed_income"),
 		_entry(9, "steal", "npc_01", "for_hunger_and_broke"),
 		_entry(11, "arrested", "npc_01"),
-		_entry(14, "building_fire", "world"),
+		_entry(12, "arrested", "npc_04"),
+		_entry(14, "trial_verdict", "npc_04"),
 	]
 
 
@@ -81,6 +83,20 @@ func _rules() -> void:
 	log[2] = _entry(8, "date", "npc_01")
 	v = StoryActs.judge(log, cfg)
 	check(not bool(v["ok"]), "an act satisfied late pushes the next one out of its window (%s)" % StoryActs.report(v))
+
+	# Act 5 is the arrest and the courtroom, not "somebody was hungry": hunger_crisis is one citizen with
+	# an empty stomach, it fires in nearly every run, and it was quietly satisfying the old act 5.
+	log = _good()
+	log.pop_back()
+	log.pop_back()
+	log.append(_entry(14, "hunger_crisis", "npc_01"))
+	v = StoryActs.judge(log, cfg)
+	check(not bool(v["ok"]) and (v["failed"] as Array).has(5), "a hungry citizen is not the fifth act")
+
+	log = _good()
+	log.pop_back()                                   # the verdict goes, the arrest stays
+	v = StoryActs.judge(log, cfg)
+	check(not bool(v["ok"]) and (v["failed"] as Array).has(5), "an arrest with no courtroom does not close the fifth act")
 
 
 func _ramp() -> void:
