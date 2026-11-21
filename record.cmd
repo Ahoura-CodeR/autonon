@@ -77,7 +77,7 @@ if not "%SECS%"=="0" (
 echo Recording %RES% at %FPS% fps, seed %SEED%, camera %CAM%, speed %SPEED%, profile %PROFILE%
 echo Output: %OUTFILE%
 echo Raw AVI is large: check free disk space (see docs\RECORDING.md).
-%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE% --hideui=%HIDEUI%
+%GODOT% --path "%PROJ%" --write-movie "%OUTFILE%" --fixed-fps %FPS% --resolution %RES% %QUITARG% -- --seed=%SEED% --camera=%CAM% --speed=%SPEED% --profile=%PROFILE% --hideui=%HIDEUI% --litnight=1
 
 echo.
 echo Done. File: %OUTFILE%
