@@ -154,8 +154,8 @@ func _offer_shot(e: Dictionary) -> void:
 	if c == null or not c.alive:
 		return
 	if c.inside:
-		# At night an indoor scene is filmed from outside, at the building; by day it is dropped as before.
-		var out := _night_exterior_shot(c)
+		# An indoor scene is filmed at its building: from outside at night, through the cutaway by day.
+		var out := _indoor_event_shot(c)
 		if not out.is_empty():
 			camera.push_event(e, out["pos"], float(out["dist"]), world.tick)
 		return
@@ -169,22 +169,24 @@ func _offer_shot(e: Dictionary) -> void:
 	camera.push_event(e, pos, dist, world.tick)
 
 
-## Wide enough that the camera sits more than 25 m from the building, which is where CityView's
-## cutaway stops opening the roof (city_view.gd, active_distance < 25): the shot stays an exterior.
+## Night: wide enough that the camera sits more than 25 m from the building, which is where CityView's
+## cutaway stops opening the roof (city_view.gd, active_distance < 25), so the shot stays an exterior.
+## Day: close enough (camera about 17 m away) that the same cutaway does open the roof over the occupied
+## building, and the director's own eye-height floor keeps the camera above it, looking down in.
 const NIGHT_EXTERIOR_DIST := 26.0
+const DAY_CUTAWAY_DIST := 16.0
 
 
-## Framing for an event whose actor is indoors after dark: the outside of that same building.
-## Empty when it is daytime or the building is unknown, and the caller then offers no shot.
-func _night_exterior_shot(c: Citizen) -> Dictionary:
-	if not _is_night():
-		return {}
+## Framing for an event whose actor is indoors: the building they are in, or empty when it is unknown
+## (the caller then offers no shot, as before). The cutaway itself is CityView's; this only aims at it.
+func _indoor_event_shot(c: Citizen) -> Dictionary:
 	var bid := int(c.act.get("building", -1))
 	if bid < 0 or not world.buildings.has(bid):
 		return {}
 	var b: Building = world.buildings[bid]
 	var ctr := b.zone.get_center()
-	return {"pos": Vector3(ctr.x, 0.0, ctr.y), "dist": maxf(_cam_solo_dist, NIGHT_EXTERIOR_DIST)}
+	var dist := NIGHT_EXTERIOR_DIST if _is_night() else DAY_CUTAWAY_DIST
+	return {"pos": Vector3(ctr.x, 0.0, ctr.y), "dist": dist}
 
 
 ## Dark as the lighting sees it (night factor >= 0.7 is dusk to just before sunrise); the clock is the fallback.
