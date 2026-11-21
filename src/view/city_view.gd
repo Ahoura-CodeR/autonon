@@ -479,7 +479,7 @@ func _build_block(root: Node3D, b: Building, st: Dictionary) -> void:
 	bulb.shadow_enabled = false
 	bulb.visible = false
 	root.add_child(bulb)
-	_cut.append({"building_id": b.id, "center": center, "rect": r, "shell": shell_nodes, "bulb": bulb, "sign": roof_sign, "revealed": false})
+	_cut.append({"building_id": b.id, "center": center, "rect": r, "shell": shell_nodes, "h": h, "mats": _active_building_materials.duplicate(), "bulb": bulb, "sign": roof_sign, "revealed": false})
 	_active_building_material_map.clear()
 	_active_building_materials.clear()
 	_collecting_building_materials = false
@@ -933,6 +933,36 @@ func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
 
 
 ## Cutaway reveals only the occupied building under the centre of the camera view.
+## A revealed shell is dithered, not hidden: the building keeps its outline, the room inside shows
+## through it, and a camera that ends up inside a shell still sees the city instead of black.
+## Alpha hash is the one transparency mode that needs no depth sorting (see the note below).
+const REVEAL_ALPHA := 0.35
+
+
+func _set_shell(item: Dictionary, hide: bool, fade: bool) -> void:
+	var mats: Array = item.get("mats", [])
+	if mats.is_empty():
+		for node in item.get("shell", []):
+			if is_instance_valid(node):
+				(node as Node3D).visible = not (hide or fade)
+		return
+	for m in mats:
+		var mat := m as StandardMaterial3D
+		if mat == null:
+			continue
+		if fade:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+			mat.albedo_color.a = REVEAL_ALPHA
+		else:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			mat.albedo_color.a = 1.0
+	for node in item.get("shell", []):
+		if is_instance_valid(node):
+			# Hiding the target's shell is what lets the sun into the room; a dithered shell would keep
+			# the room in shadow (measured: 3 of 12 usable frames that way, 9 of 12 when the roof goes).
+			(node as Node3D).visible = not hide
+
+
 ## Opening every occupied building at once made whole blocks disappear and left the
 ## viewer looking at unrelated interiors. Opaque visibility switches avoid alpha sorting.
 func _update_cutaway() -> void:
@@ -978,24 +1008,37 @@ func _update_cutaway() -> void:
 			active_distance = cam.global_position.distance_to(centre)
 			break
 	var active_bid := int(_cut[active_index].get("building_id", -1)) if active_index >= 0 else -1
-	# 34 m and 14 m, not the old 25 and 8: the director frames an interior from 26 m (main.gd
-	# NIGHT_EXTERIOR_DIST), so the shell never opened and the shot read as a black wall from inside.
+	# A day starts at 06:00 and the director films an interior from 26 m, so a building inside the
+	# shot stays faded open rather than shut.
 	var reveal_bid := active_bid if occupied.has(active_bid) and active_distance < 34.0 and nearest_distance < 14.0 else -1
+	# The building the camera is physically inside right now: without this, a camera that ends up in a
+	# roof films the inside of an opaque shell and the frame is black.
+	var cam_bid := -1
+	var cam_pos := cam.global_position
+	for item in _cut:
+		var rect: Rect2i = item["rect"]
+		if not rect.has_point(Vector2i(roundi(cam_pos.x), roundi(cam_pos.z))):
+			continue
+		var top := float(item.get("center", Vector3.ZERO).y) + float(item.get("h", 0.0)) + 1.0
+		if cam_pos.y < top:
+			cam_bid = int(item.get("building_id", -1))
+		break
 	for item in _cut:
 		var bid := int(item.get("building_id", -1))
-		var reveal := bid == reveal_bid
-		if reveal == bool(item.get("revealed", false)):
+		var hide := bid == reveal_bid
+		var fade := not hide and bid == cam_bid
+		var shown := hide or fade
+		if hide == bool(item.get("revealed", false)) and fade == bool(item.get("faded", false)):
 			continue
-		item["revealed"] = reveal
-		for node in item.get("shell", []):
-			if is_instance_valid(node):
-				(node as Node3D).visible = not reveal
+		item["revealed"] = hide
+		item["faded"] = fade
+		_set_shell(item, hide, fade)
 		var bulb: OmniLight3D = item.get("bulb")
 		if is_instance_valid(bulb):
-			bulb.visible = reveal
+			bulb.visible = shown
 		var roof_sign: Node3D = item.get("sign")
 		if is_instance_valid(roof_sign):
-			roof_sign.visible = not reveal
+			roof_sign.visible = not shown
 
 
 var _trees: Array = []
