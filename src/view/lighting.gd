@@ -29,6 +29,22 @@ var lamps: Array[OmniLight3D] = []
 var glass: StandardMaterial3D = null      # lit windows at night, owned by CityView
 var quality := QUALITY_HIGH
 var night := 0.0
+## --litnight (off by default): lifts only the ambient floor after dark, so a camera that cannot see
+## a lit window or lamp still gets a readable frame. Nothing else about the light is touched.
+const LITNIGHT_AMBIENT := 0.5
+var litnight := false
+
+
+func _ready() -> void:
+	litnight = litnight_requested(OS.get_cmdline_user_args())
+
+
+## True for `--litnight` or `--litnight=1` among the user args (after the `--`).
+static func litnight_requested(args: PackedStringArray) -> bool:
+	for a in args:
+		if a == "--litnight" or a == "--litnight=1":
+			return true
+	return false
 
 
 func setup(w: World) -> void:
@@ -203,6 +219,9 @@ func _process(_delta: float) -> void:
 	sun.light_energy = sun_e
 	env.ambient_light_color = s["amb"]
 	env.ambient_light_energy = float(s["ae"])
+	if litnight:
+		# scaled by `night`, so it only ever raises the value, and only when it is dark
+		env.ambient_light_energy = maxf(env.ambient_light_energy, LITNIGHT_AMBIENT * night)
 	env.background_energy_multiplier = float(s["bg"])
 	env.fog_light_color = s["fog"]
 	env.fog_density = 0.0075 if storm else 0.0025
