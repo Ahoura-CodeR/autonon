@@ -87,13 +87,31 @@ func mod(key: String) -> float:
 	return float(mods.get(key, 1.0))
 
 
+## Drama intensity, from the active profile, falling back to the shared section. A profile may also
+## carry `ramp: [[day, factor], ...]`: a step curve that scales the intensity keys with the day, so a
+## story run opens calm and ends loud. Profiles without a ramp (balanced, hardcore, calm, chaos) are
+## multiplied by 1.0 and therefore behave exactly as before.
+const RAMPED := ["crime_mult", "event_mult", "murder_mortality"]
+
+
 ## Drama knobs: the active profile (calm / balanced / chaos) overrides the base values in cfg["drama"].
 func drama(key: String, fallback: float = 0.0) -> float:
 	var d: Dictionary = cfg.get("drama", {})
 	var prof: Dictionary = d.get("profiles", {}).get(str(d.get("profile", "balanced")), {})
-	if prof.has(key):
-		return float(prof[key])
-	return float(d.get(key, fallback))
+	var v := float(prof[key]) if prof.has(key) else float(d.get(key, fallback))
+	if not (key in RAMPED):
+		return v
+	return v * ramp_factor()
+
+
+func ramp_factor() -> float:
+	var d: Dictionary = cfg.get("drama", {})
+	var prof: Dictionary = d.get("profiles", {}).get(str(d.get("profile", "balanced")), {})
+	var f := 1.0
+	for p in prof.get("ramp", []):
+		if day() >= int(p[0]):
+			f = float(p[1])
+	return f
 
 
 ## Safety valves are the things that keep a city alive artificially: daily death cap, compensating

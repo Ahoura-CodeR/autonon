@@ -1,0 +1,53 @@
+{
+  "_note": "پرده‌های ویدیو به‌صورت شرط روی رویدادهای لاگ. ترتیب مهم است: هر پرده باید در بازهٔ روز خودش و بعد از پردهٔ قبلی رخ بدهد. هیچ رویدادی تزریق نمی‌شود؛ اگر seed این ترتیب را ندهد، آن seed کنار می‌رود.",
+  "min_peak_gap_days": 1,
+  "acts": [
+    {
+      "id": 1,
+      "title": "شهر آرام",
+      "from": 1,
+      "to": 4,
+      "forbid": ["crime_reported", "arrested"]
+    },
+    {
+      "id": 2,
+      "title": "شکاف: کار از دست می‌رود، بعد یک رابطه",
+      "from": 3,
+      "to": 8,
+      "steps": [
+        { "any": ["lost_job", "quit_job"] },
+        { "any": ["date", "first_friendship"], "min_days_after": 1 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "اوج اول: بی‌پولی و دزدی همان آدم",
+      "from": 6,
+      "to": 12,
+      "peak": true,
+      "steps": [
+        { "any": ["low_funds", "rent_arrears"] },
+        { "any": ["steal", "took_food_unpaid"], "same_actor_as": 0, "reason_like": "_and_broke" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "واکنش شهر",
+      "from": 10,
+      "to": 16,
+      "steps": [
+        { "any": ["theft_caught", "arrested", "sentenced", "conflict_escalated"] }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "فاجعه",
+      "from": 12,
+      "to": 16,
+      "peak": true,
+      "steps": [
+        { "any": ["murder", "investigation_started", "building_fire", "hunger_crisis"] }
+      ]
+    }
+  ]
+}

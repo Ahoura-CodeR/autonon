@@ -10,7 +10,7 @@ REM    seed    simulation seed, same seed = same city      [default 1337]
 REM    camera  0 free, 1 follow, 2 orbit, 3 director       [default 3]
 REM    speed   0 paused, 1 = 1x, 2 = 2x, 3 = 5x, 4 = 10x   [default 2]
 REM    seconds clip length in seconds, 0 = until you quit  [default 60]
-REM    profile calm / balanced / chaos / hardcore (real collapse) [default balanced]
+REM    profile calm / balanced / chaos / hardcore / story (crime ramps up with the day) [default balanced]
 REM
 REM  Speed guide (1 city day = 432 s at 1x; video length per city day):
 REM    speed 1 = 1x  -> 7:12      speed 3 = 5x  -> 1:26
