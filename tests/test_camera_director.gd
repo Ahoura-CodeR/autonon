@@ -49,6 +49,15 @@ func _unit() -> void:
 	check(not cam.push_event({"action": "kiss", "actor": "npc_3"}, Vector3(3, 0, 3), 9.0, 50), "same citizen inside its cooldown is refused")
 	check(cam.push_event({"action": "kiss", "actor": "npc_3"}, Vector3(3, 0, 3), 9.0, 200), "and accepted once the cooldown has passed")
 
+	# `cut` (a crime already under way) starts at once instead of waiting behind the current dwell.
+	var cut := CameraRig.new()
+	cut.must_see = {"steal": {"w": 6, "min": 1.0, "max": 2.0, "cool": 10}}
+	cut.stale_seconds = 1000.0
+	check(cut.push_event({"action": "steal", "actor": "npc_5"}, Vector3(5, 0, 5), 8.0, 10, true), "a cut shot is accepted")
+	check(cut.last_action() == "steal" and cut.focus_dist == 8.0, "and starts the moment it is pushed")
+	check(cut.queue_size() == 0, "without waiting in the queue")
+	check(not cut.push_event({"action": "steal", "actor": "npc_5"}, Vector3(5, 0, 5), 8.0, 12, true), "a cut shot is refused inside the cooldown")
+
 	cam._director_step(5.0)
 	check(cam.director_shots() == 1 and cam.last_action() == "kiss", "the heaviest shot goes first")
 	check(cam.focus_dist == 9.0, "and the camera moved to its framing distance")

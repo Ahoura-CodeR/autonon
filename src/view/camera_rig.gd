@@ -202,7 +202,9 @@ func _director_step(delta: float) -> void:
 
 ## Queue a logged event for the director. `pos`/`dist` are the framing main worked out; the action
 ## must be listed in config.camera.must_see or it is ignored. Weight decides who waits for whom.
-func push_event(e: Dictionary, pos: Vector3, dist: float, sim_tick: int) -> bool:
+## `cut` starts the shot at once instead of waiting for the current dwell: a crime is already under way
+## in the pose window that ends at the tick the event is logged.
+func push_event(e: Dictionary, pos: Vector3, dist: float, sim_tick: int, cut := false) -> bool:
 	var action := str(e.get("action", ""))
 	var spec: Dictionary = must_see.get(action, {})
 	if spec.is_empty():
@@ -210,13 +212,17 @@ func push_event(e: Dictionary, pos: Vector3, dist: float, sim_tick: int) -> bool
 	var actor := int(str(e.get("actor", "npc_-1")).trim_prefix("npc_"))
 	if actor >= 0 and int(_cooldown.get(actor, -999999)) > sim_tick:
 		return false                 # this citizen was on screen too recently
-	_queue.append({
+	if actor >= 0:
+		_cooldown[actor] = sim_tick + int(spec.get("cool", 0))
+	var shot := {
 		"action": action, "pos": pos, "dist": dist, "actor": actor, "w": float(spec.get("w", 5.0)),
 		"min": float(spec.get("min", 4.0)), "max": float(spec.get("max", 8.0)),
 		"wall": Time.get_ticks_msec() / 1000.0,
-	})
-	if actor >= 0:
-		_cooldown[actor] = sim_tick + int(spec.get("cool", 0))
+	}
+	if cut:
+		_apply(shot)
+		return true
+	_queue.append(shot)
 	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["w"]) > float(b["w"]))
 	return true
 

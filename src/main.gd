@@ -207,6 +207,26 @@ func _indoor_event_shot(c: Citizen) -> Dictionary:
 	return {"pos": Vector3(ctr.x, 0.0, ctr.y), "dist": dist}
 
 
+## A crime's pose window is the activity's `do` phase, and it ENDS at the tick the event is logged, so a
+## shot offered from _on_story_event films a thief who is already upright. Watch the phase instead and
+## cut to it, at a distance where the crouch is more than a few pixels.
+const CRIME_DIST := 8.0
+
+
+func _watch_crimes() -> void:
+	for c in world.citizen_list:
+		if not c.alive or c.inside or str(c.act.get("type", "")) != "activity":
+			continue
+		if str(c.act.get("phase", "")) != "do":
+			continue
+		var aid := str(c.act.get("aid", ""))
+		if str(Activities.get_def(aid).get("cls", "")) != "crime":
+			continue
+		# The camera's own per-citizen cooldown keeps this to one cut, and blocks the late event copy.
+		camera.push_event({"action": aid, "actor": "npc_%d" % c.id},
+			Vector3(c.pos.x + 0.5, 0.0, c.pos.y + 0.5), CRIME_DIST, world.tick, true)
+
+
 ## Dark as the lighting sees it (night factor >= 0.7 is dusk to just before sunrise); the clock is the fallback.
 func _is_night() -> bool:
 	if view != null and view.lighting != null:
@@ -374,6 +394,8 @@ func _process(delta: float) -> void:
 		view.alpha = 1.0
 	if speed > 0.0:
 		sound.update_activities(camera, delta)
+		if camera.mode == CameraRig.Mode.DIRECTOR:
+			_watch_crimes()          # a crime is under way now; its event only lands when the pose ends
 	var mouse := get_viewport().get_mouse_position()
 	view.actors.hover_id = view.pick_citizen_screen(mouse)
 
