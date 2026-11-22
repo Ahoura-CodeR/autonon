@@ -12,13 +12,15 @@ FRAMES_DIR="${LOCALAPPDATA:-/tmp}/Temp/segs"
 mkdir -p "$FRAMES_DIR" "$PROJ/recordings" "$PROJ/out"
 
 # name day hour speed seconds   (a city day is 43.2 s of video at 10x, 216 s at 2x, 432 s at 1x)
+# A city day runs 06:00 -> 06:00, so a 06:00 event on city day N sits at "hour 5" of day N-1: the
+# verdicts below start one hour before their trial, which is what puts them inside the take.
 SEGMENTS="
 life 1 8 2 45
 layoff 4 6 1 30
 arrest1 5 6 1 30
-sentence 6 5 1 25
+sentence 5 5 1 25
 arrest2 14 7 1 30
-verdict 15 5 1 25
+verdict 14 5 1 25
 "
 
 run_one() {
