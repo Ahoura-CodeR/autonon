@@ -37,13 +37,22 @@ run_one() {
 	cp "$PROJ/out/narration.md" "$PROJ/out/seg_${name}.narration.md" 2>/dev/null || true
 	local t
 	for t in 3 $(( secs / 2 )) $(( secs - 2 )); do
-		"$FF" -v error -ss "$t" -i "$PROJ/recordings/seg_${name}.avi" -frames:v 1 \
+		"$FF" -nostdin -v error -ss "$t" -i "$PROJ/recordings/seg_${name}.avi" -frames:v 1 \
 			-y "$FRAMES_DIR/${name}_${t}.png" 2>/dev/null || true
 	done
 }
 
-echo "$SEGMENTS" | while read -r name day hour speed secs; do
+# The whole list is read into an array first: a child that reads stdin (ffmpeg, and Godot's console
+# build) must not be able to eat the next line, and `for x in $SEGMENTS` would split on every space,
+# not on the line breaks. `DRY=1` prints the five fields per segment instead of recording.
+mapfile -t SEG_LINES <<< "$SEGMENTS"
+for line in "${SEG_LINES[@]}"; do
+	read -r name day hour speed secs <<< "$line"
 	[ -z "${name:-}" ] && continue
+	if [ "${DRY:-0}" = "1" ]; then
+		echo "dry: name=$name day=$day hour=$hour speed=$speed secs=$secs"
+		continue
+	fi
 	run_one "$name" "$day" "$hour" "$speed" "$secs"
 done
 
