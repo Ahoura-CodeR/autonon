@@ -10,6 +10,13 @@ const LABEL_TEXT := Color("#eef4ec")
 const LABEL_SELECTED := Color("#8fe3ff")
 const CITIZEN_SCALE := 1.45          # chibi proportions at this scale read from the default camera height
 const IMPORTANT_STATUS := ["in love", "angry", "fighting", "stealing", "starving", "sick"]
+## The sim never records who a date or a kiss is with (act.target is -1 for every activity), so the view
+## pairs the people doing one itself: see _pair_mates().
+const PAIR_AIDS := ["date", "confess_love", "kiss"]
+const PAIR_DATES_AT_TABLE := true     # seat a paired date at the two sides of one table; false keeps the old stand slots
+## Poses that own the lateral channels (whole-rig roll, sideways and forward shift, leg spread, arm abduction).
+## _pose() eases those channels home for every other pose so nothing leaks from one pose into the next.
+const LATERAL_POSES := ["walk", "eat", "work", "sit", "sneak_grab", "lean_love", "kiss"]
 
 ## Procedural character skeleton. Limb pivots sit at the joint so rotation.x swings the limb.
 class Rig extends Node3D:
@@ -31,6 +38,7 @@ class Rig extends Node3D:
 	var disguise: Node3D       # hat + mask, shown while committing a crime
 	var blink_at := 0.0        # when the next blink starts
 	var blink_until := 0.0     # how long the eyes stay shut
+	var gap := -1.0            # distance to the date/kiss partner this frame (m); -1 when there is none
 
 var view: CityView
 var world: World
@@ -45,6 +53,7 @@ var _fx_state: Dictionary = {}
 var _time := 0.0
 var _knock_prev: Dictionary = {}
 var _stn: Dictionary = {}          # citizen id -> {pos, yaw, pose}: where they stand inside a building right now
+var _mates: Dictionary = {}        # citizen id -> id of the date/kiss partner the view paired them with
 var _bubble_tex: Dictionary = {}
 var _materials: Dictionary = {}
 
@@ -619,12 +628,104 @@ func _pose_of(c: Citizen) -> String:
 func _ease_x(node: Node3D, target: float, dt: float) -> void:
 	node.rotation.x = lerpf(node.rotation.x, target, minf(1.0, dt * 9.0))
 
+## Time-based easing for the lateral channels: the same result at 30 and 60 fps.
+func _ease_to(cur: float, target: float, dt: float, rate: float) -> float:
+	return lerpf(cur, target, 1.0 - exp(-rate * dt))
+
+## Which flavour of a pose this citizen is playing: the activity id, or "b:<building type>" for work.
+## Only keys that stay put are used. Activities.for_job() re-picks every tick, so a job id would flicker.
+func _variant_of(c: Citizen) -> String:
+	var ty := str(c.act.get("type", ""))
+	if ty == "activity":
+		return str(c.act.get("aid", ""))
+	if ty in ["work", "deliver", "restock"] and world != null:
+		var b: Building = world.buildings.get(int(c.act.get("building", -1)))
+		return "b:" + (b.type if b != null else "")
+	return ""
+
+## Partners share one rhythm: both use the lower id of the two as their phase.
+func _pair_key(c: Citizen) -> int:
+	return mini(c.id, int(_mates.get(c.id, c.id)))
+
+## How far a head may travel towards the partner: stop where the two heads (about 0.78 m across) meet.
+func _reach(rig: Rig, fallback: float, cap: float) -> float:
+	if rig.gap < 0.0:
+		return fallback
+	return clampf((rig.gap - 0.78) * 0.5, 0.05, cap)
+
+## Pairs the citizens who are doing a date, a confession or a kiss: mutual nearest, same building when indoors
+## (positions are stale there, so the nearest id stands in), within 6 tiles outdoors. View only, deterministic.
+func _pair_mates() -> void:
+	_mates.clear()
+	var pool: Array = []
+	for c in world.citizen_list:
+		if c.alive and str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do" \
+				and str(c.act.get("aid", "")) in PAIR_AIDS:
+			pool.append(c)
+	var pick: Dictionary = {}
+	for a in pool:
+		var best_id := -1
+		var best_d := INF
+		for b in pool:
+			if b.id == a.id or b.inside != a.inside:
+				continue
+			var d := 0.0
+			if a.inside:
+				if int(a.act.get("building", -1)) != int(b.act.get("building", -2)):
+					continue
+				d = absf(float(a.id - b.id))
+			else:
+				d = Vector2(a.pos).distance_to(Vector2(b.pos))
+				if d > 6.0:
+					continue
+			if d < best_d or (d == best_d and b.id < best_id):
+				best_d = d
+				best_id = b.id
+		if best_id >= 0:
+			pick[a.id] = best_id
+	for ka in pick:
+		var kb: int = int(pick[ka])
+		if int(pick.get(kb, -1)) == int(ka):
+			_mates[ka] = kb
+
+## Distance between this citizen's drawn position and their partner's, or -1 when there is no partner.
+func _mate_gap(id: int, n: Node3D) -> float:
+	var mid: int = int(_mates.get(id, -1))
+	if mid < 0 or not _nodes.has(mid):
+		return -1.0
+	var o: Node3D = _nodes[mid]
+	var d := Vector2(n.position.x - o.position.x, n.position.z - o.position.z).length()
+	return d if d > 0.05 else -1.0
+
 ## Procedural animation: swing limbs from the current pose, smoothed so state changes do not pop.
 func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 	if rig.has_model or rig.arm_l == null:
 		return
 	var p: float = _time * 8.0 + float(c.id) * 1.7
 	rig.position.x = lerpf(rig.position.x, 0.0, minf(1.0, dt * 10.0))
+	var v := _variant_of(c)
+	# Lateral channels, filled by the poses in LATERAL_POSES and applied after the match. A front-on camera
+	# cancels a limb swing about x, so these are what a 20-50 px figure can actually show.
+	var roll := 0.0             # whole-rig roll about the feet (rad); + tips the head towards -x
+	var shift_x := 0.0          # whole-rig sideways shift (m)
+	var fwd := 0.0              # whole-rig shift along the facing direction (m)
+	var out_l := 0.0            # leg spread, + = foot outward (rad)
+	var out_r := 0.0
+	var head_roll := 0.0
+	var lean_x := 0.0           # whole-rig forward lean (rad), eased at the end of the function
+	var arm_out_l := NAN        # arm abduction (rad, + = outward); NAN keeps the shared inward sway
+	var arm_out_r := NAN
+	if not (pose in LATERAL_POSES):
+		var home := 1.0 - exp(-8.0 * dt)
+		rig.rotation.z = lerpf(rig.rotation.z, 0.0, home)
+		rig.position.z = lerpf(rig.position.z, 0.0, home)
+		rig.leg_l.rotation.z = lerpf(rig.leg_l.rotation.z, 0.0, home)
+		rig.leg_r.rotation.z = lerpf(rig.leg_r.rotation.z, 0.0, home)
+		if pose in ["talk", "fight", "exercise", "fall", "sleep"]:
+			rig.head.rotation.z = lerpf(rig.head.rotation.z, 0.0, home)
+		if pose == "fall" or pose == "sleep":
+			rig.arm_l.rotation.z = lerpf(rig.arm_l.rotation.z, 0.0, home)
+			rig.arm_r.rotation.z = lerpf(rig.arm_r.rotation.z, 0.0, home)
 	match pose:
 		"walk":
 			_ease_x(rig.leg_l, sin(p) * 0.55, dt)
@@ -633,13 +734,31 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.arm_r, sin(p) * 0.45, dt)
 			_ease_x(rig.torso, 0.06, dt)
 			rig.position.y = absf(sin(p)) * 0.035
+			# The weight goes onto the planted foot: the whole body rocks sideways once per stride, the feet
+			# step out as they swing and the arms flare. Seen head-on the leg swing is along the view axis.
+			roll = 0.07 * sin(p)
+			shift_x = -0.035 * sin(p)
+			out_l = 0.14 * maxf(0.0, -sin(p))
+			out_r = 0.14 * maxf(0.0, sin(p))
+			arm_out_l = 0.06 + 0.16 * absf(sin(p))
+			arm_out_r = 0.06 + 0.16 * absf(sin(p))
 		"eat":
+			var bite := sin(_time * 7.0 + float(c.id))
 			_ease_x(rig.leg_l, -1.35, dt)
 			_ease_x(rig.leg_r, -1.35, dt)
 			_ease_x(rig.arm_l, -0.55, dt)
-			_ease_x(rig.arm_r, -1.05 + sin(_time * 7.0 + float(c.id)) * 0.30, dt)
+			_ease_x(rig.arm_r, -1.05 + bite * 0.30, dt)
 			_ease_x(rig.torso, -0.05, dt)
 			rig.position.y = lerpf(rig.position.y, -0.20, minf(1.0, dt * 6.0))
+			# Hunched over the plate with the elbows out, rocking to the bite: no one sits like this.
+			lean_x = 0.11 + 0.05 * bite
+			roll = 0.045 * sin(_time * 0.9 + float(c.id) * 1.3)
+			shift_x = 0.03 * sin(_time * 0.7 + float(c.id))
+			out_l = 0.10
+			out_r = 0.10
+			arm_out_l = 0.30
+			arm_out_r = 0.30 + 0.20 * bite
+			head_roll = 0.05 * bite
 		"work":
 			_ease_x(rig.leg_l, 0.0, dt)
 			_ease_x(rig.leg_r, 0.0, dt)
@@ -647,6 +766,28 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.arm_r, -0.85 + sin(_time * 6.0 + 1.2) * 0.45, dt)
 			_ease_x(rig.torso, 0.14, dt)
 			rig.position.y = 0.0
+			# Three flavours, picked by a stable key: labour (workshop, cooking, sweeping) swings the whole
+			# body, a counter (market, cafe, shopping) slides along it and reaches out, a desk barely moves.
+			var wph := float(c.id) * 0.9
+			if v in ["cook_home", "tidy_home", "b:workshop"]:
+				var swing := sin(_time * 3.1 + wph)
+				shift_x = 0.07 * swing
+				roll = -0.06 * sin(_time * 3.1 + wph - 0.6)
+				arm_out_r = 0.50 + 0.45 * sin(_time * 3.1 + wph + 0.9)
+				arm_out_l = 0.20 + 0.20 * sin(_time * 3.1 + wph + 2.2)
+				out_l = 0.08
+				out_r = 0.08
+			elif v in ["grocery", "b:market", "b:cafe"]:
+				var slide := sin(_time * 0.9 + wph)
+				shift_x = 0.12 * slide
+				roll = -0.04 * slide
+				arm_out_r = 0.25 + 0.65 * maxf(0.0, sin(_time * 1.8 + wph))
+				arm_out_l = 0.15
+			else:
+				shift_x = 0.02 * sin(_time * 0.6 + wph)
+				roll = 0.05 * sin(_time * 0.5 + wph)
+				arm_out_r = 0.22 + 0.20 * sin(_time * 1.6 + wph)
+				arm_out_l = 0.20 + 0.10 * sin(_time * 1.3 + wph)
 		"talk":
 			_ease_x(rig.leg_l, 0.0, dt)
 			_ease_x(rig.leg_r, 0.0, dt)
@@ -655,10 +796,43 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.torso, 0.02, dt)
 			rig.position.y = 0.0
 		"sit":
+			var arm_r_x := -0.7 + sin(_time * 2.6 + float(c.id)) * 0.12
+			var spread := 0.16
+			roll = 0.05 * sin(_time * 0.55 + float(c.id))
+			head_roll = 0.05 * sin(_time * 0.4 + float(c.id) * 1.9)
+			# By activity id: leaning in over a table, head down over a book, swaying in a crowd, a desk.
+			if v in ["cafe_sit", "bar_night", "boardgame", "invite_home"]:
+				lean_x = 0.14
+				spread = 0.08
+				arm_out_l = 0.34
+				arm_out_r = 0.34
+				roll = 0.04 * sin(_time * 0.8 + float(c.id))
+			elif v in ["read_book", "school_class", "university", "library_study", "skill_course", "read_park"]:
+				lean_x = 0.16
+				spread = 0.10
+				head_roll = 0.12 + 0.04 * sin(_time * 0.3 + float(c.id))
+				arm_out_l = 0.10
+				arm_out_r = 0.12 + 0.22 * maxf(0.0, sin(_time * 0.9 + float(c.id)))
+			elif v == "concert":
+				var beat_s := sin(_time * 2.6 + float(c.id))
+				roll = 0.11 * beat_s
+				head_roll = 0.10 * beat_s
+				spread = 0.10
+				if Style.hash2(c.id, 61) < 0.4:     # part of the crowd waves an arm
+					arm_r_x = -2.7 + 0.2 * sin(_time * 2.6 + 1.0)
+					arm_out_r = 0.25 + 0.35 * sin(_time * 5.2 + float(c.id))
+			elif v.begins_with("b:"):
+				lean_x = 0.12
+				spread = 0.08
+				arm_out_l = 0.20
+				arm_out_r = 0.25 + 0.20 * sin(_time * 1.7 + float(c.id))
+				roll = 0.04 * sin(_time * 0.5 + float(c.id))
+			out_l = spread
+			out_r = spread
 			_ease_x(rig.leg_l, -1.45, dt)
 			_ease_x(rig.leg_r, -1.45, dt)
 			_ease_x(rig.arm_l, -0.5 + sin(_time * 2.0 + float(c.id)) * 0.1, dt)
-			_ease_x(rig.arm_r, -0.7 + sin(_time * 2.6 + float(c.id)) * 0.12, dt)
+			_ease_x(rig.arm_r, arm_r_x, dt)
 			_ease_x(rig.torso, 0.0, dt)
 			rig.position.y = lerpf(rig.position.y, -0.15, minf(1.0, dt * 6.0))
 		"fight":
@@ -709,7 +883,16 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.arm_r, -1.25 - snatch * 0.80, dt)
 			_ease_x(rig.torso, 0.45 + snatch * 0.20, dt)
 			rig.position.y = lerpf(rig.position.y, -0.24 - snatch * 0.09, minf(1.0, dt * 7.0))
-			rig.head.rotation.z = scan * 0.24 - snatch * 0.12
+			head_roll = scan * 0.24 - snatch * 0.12
+			# Keeps its crouch. Added: a wide stance, a sideways weave while scanning and a hand that sweeps
+			# out to the side on the grab, all of which a front-on camera sees.
+			var weave := 1.3 if v == "pickpocket" else 1.0
+			shift_x = -0.04 * scan * weave
+			roll = 0.02 * scan - 0.05 * snatch
+			out_l = 0.22
+			out_r = 0.22
+			arm_out_r = 0.18 + 1.05 * snatch
+			arm_out_l = -0.05
 		"offer":
 			# Both arms straight out at chest height: gift, bribe, a paper being handed over.
 			var bob := sin(_time * 3.4 + float(c.id))
@@ -723,25 +906,53 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 		"lean_love":
 			# Leans towards the partner and eases back on a slow cycle, the raised arm following the
 			# lean: a date has to look like a conversation, not two statues at a table.
-			var sway := sin(_time * 1.5 + float(c.id))
-			var near := 0.5 + 0.5 * sin(_time * 0.85 + float(c.id) * 0.7)
+			var confess := v == "confess_love"
+			var pk := float(_pair_key(c))
+			var sway := sin(_time * (2.6 if confess else 1.5) + pk)
+			var near := 0.5 + 0.5 * sin(_time * (1.5 if confess else 0.85) + pk * 0.7)
 			_ease_x(rig.leg_l, 0.10, dt)
 			_ease_x(rig.leg_r, -0.10, dt)
 			_ease_x(rig.arm_l, -1.05 - near * 0.28 + sway * 0.08, dt)
 			_ease_x(rig.arm_r, -0.45 - near * 0.12, dt)
 			_ease_x(rig.torso, 0.28 + near * 0.16, dt)
 			rig.position.y = -0.01 + near * 0.012
-			rig.head.rotation.z = 0.14 + sway * 0.05 + near * 0.09
+			head_roll = 0.14 + sway * 0.05 + near * 0.09 + (0.12 if confess else 0.0)
+			# Both lean in and ease back together (shared phase), stopping where the heads meet. A confession is
+			# faster and shakier and holds the flower out; a date is slow and gestures.
+			var hf := _reach(rig, 0.30, 0.40) * (0.35 + 0.65 * near)
+			fwd = hf * 0.4
+			lean_x = (hf - fwd) / 1.30
+			roll = (0.09 if confess else 0.05) * sway
+			shift_x = 0.04 * sin(_time * 2.4 + float(c.id)) if confess else 0.0
+			out_l = 0.05
+			out_r = 0.05
+			if confess:
+				arm_out_l = 0.10
+				arm_out_r = 0.12 + 0.20 * near
+			else:
+				arm_out_l = 0.25 + 0.15 * near
+				arm_out_r = 0.10
 		"kiss":
 			var lean := sin(_time * 1.2 + float(c.id))
 			var pulse := 0.5 + 0.5 * sin(_time * 1.6 + float(c.id) * 0.9)
+			var pk := float(_pair_key(c))
+			var cyc := fmod(_time * 0.22 + pk * 0.37, 1.0)
+			var kiss_k := smoothstep(0.0, 0.25, cyc) - smoothstep(0.70, 0.95, cyc)
 			_ease_x(rig.leg_l, 0.06, dt)
 			_ease_x(rig.leg_r, -0.06, dt)
 			_ease_x(rig.arm_l, -1.15 + lean * 0.05, dt)
 			_ease_x(rig.arm_r, -1.15 - lean * 0.05, dt)
 			_ease_x(rig.torso, 0.32 + pulse * 0.12, dt)
 			rig.position.y = -0.02 - pulse * 0.012
-			rig.head.rotation.z = 0.18 + pulse * 0.10
+			# One beat of about 4.5 s, the same for both: lean in, hold, draw back. The heads travel until they
+			# meet (the gap to the partner decides how far), the heads tilt and the arms come round.
+			var hf_k := _reach(rig, 0.36, 0.42) * (0.15 + 0.85 * kiss_k)
+			fwd = hf_k * 0.45
+			lean_x = (hf_k - fwd) / 1.30
+			roll = 0.05 * kiss_k
+			head_roll = 0.10 + 0.20 * kiss_k
+			arm_out_l = -0.30 * kiss_k
+			arm_out_r = -0.30 * kiss_k
 		"point_argue":
 			# One arm jabbing forward fast, the other down, weight on the back foot: no blows thrown.
 			var jab := sin(_time * 7.5 + float(c.id))
@@ -779,6 +990,13 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			_ease_x(rig.torso, 0.0, dt)
 			rig.position.y = sin(_time * 2.2 + float(c.id)) * 0.006
 			rig.head.rotation.z = sin(_time * 0.9 + float(c.id)) * 0.05     # idle head tilt
+	if pose in LATERAL_POSES:
+		rig.rotation.z = _ease_to(rig.rotation.z, roll, dt, 14.0)
+		rig.position.x = shift_x
+		rig.position.z = _ease_to(rig.position.z, fwd, dt, 6.0)
+		rig.leg_l.rotation.z = _ease_to(rig.leg_l.rotation.z, -out_l, dt, 10.0)
+		rig.leg_r.rotation.z = _ease_to(rig.leg_r.rotation.z, out_r, dt, 10.0)
+		rig.head.rotation.z = _ease_to(rig.head.rotation.z, head_roll, dt, 10.0)
 	# Alive layer on top of whatever pose won: breathing, weight shift, a slow glance. Without it a
 	# citizen standing or sitting still is a statue on screen, which is what a recording exposes.
 	var breath := sin(_time * 1.9 + float(c.id) * 1.1)
@@ -788,9 +1006,19 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 	rig.torso.rotation.y = lerpf(rig.torso.rotation.y, shift * 0.11, minf(1.0, dt * 5.0))
 	rig.head.rotation.y = lerpf(rig.head.rotation.y, glance * 0.30, minf(1.0, dt * 3.5))
 	rig.head.rotation.x = lerpf(rig.head.rotation.x, breath * 0.06 - 0.02, minf(1.0, dt * 5.0))
-	rig.arm_l.rotation.z = lerpf(rig.arm_l.rotation.z, 0.09 + shift * 0.10, minf(1.0, dt * 4.0))
-	rig.arm_r.rotation.z = lerpf(rig.arm_r.rotation.z, -0.09 - shift * 0.10, minf(1.0, dt * 4.0))
-	rig.rotation.x = lerpf(rig.rotation.x, 0.0, minf(1.0, dt * 6.0))
+	# A pose that sets arm_out_* takes the arm off the shared inward sway and drives it faster.
+	var tz_l := 0.09 + shift * 0.10
+	var tz_r := -0.09 - shift * 0.10
+	var z_rate := 4.0
+	if not is_nan(arm_out_l):
+		tz_l = -arm_out_l
+		z_rate = 14.0
+	if not is_nan(arm_out_r):
+		tz_r = arm_out_r
+		z_rate = 14.0
+	rig.arm_l.rotation.z = lerpf(rig.arm_l.rotation.z, tz_l, minf(1.0, dt * z_rate))
+	rig.arm_r.rotation.z = lerpf(rig.arm_r.rotation.z, tz_r, minf(1.0, dt * z_rate))
+	rig.rotation.x = lerpf(rig.rotation.x, lean_x, minf(1.0, dt * 6.0))
 
 ## Mouth and brows follow Citizen.mood_key; only touched when the mood changes.
 func _face(rig: Rig, c: Citizen) -> void:
@@ -863,6 +1091,15 @@ func _assign_stations() -> void:
 				partner_of[c.id] = tgt
 				if not partner_of.has(tgt):
 					partner_of[tgt] = c.id
+	if PAIR_DATES_AT_TABLE:
+		for km in _mates:
+			var kb: int = int(_mates[km])
+			if partner_of.has(km) or not (world.citizens.has(km) and world.citizens.has(kb)):
+				continue
+			var ca: Citizen = world.citizens[km]
+			var cb: Citizen = world.citizens[kb]
+			if ca.inside and cb.inside and int(ca.act.get("building", -1)) == int(cb.act.get("building", -2)):
+				partner_of[km] = kb
 	var units: Dictionary = {}       # "bid|role" -> unit ids (a pair is one unit)
 	var info: Dictionary = {}        # citizen id -> {bid, role, unit, kind}
 	for c in inside:
@@ -1003,6 +1240,7 @@ func update_citizens(a: float) -> void:
 		cam_dist = cam.position.distance_to(centre) - 25.0     # negative = zoomed in
 	# Victims are not stored by the simulation, so infer the staging from proximity:
 	# the nearest bystander of a mugger is knocked down, the nearest one of a brawler fights back.
+	_pair_mates()
 	_assign_stations()
 	# Several citizens can legitimately share a building door as their navigation
 	# destination. Give the visible approach queue deterministic staging offsets so
@@ -1051,6 +1289,11 @@ func update_citizens(a: float) -> void:
 				brawl[victim.id] = true
 			else:
 				knocked[victim.id] = true
+	# Outdoors, partners on a date or a kiss face each other (indoors the table seats decide the facing).
+	for km in _mates:
+		var mc: Citizen = world.citizens.get(int(km))
+		if mc != null and not mc.inside and not look_at.has(km):
+			look_at[km] = int(_mates[km])
 	for c in world.citizen_list:
 		if not c.alive:
 			if _nodes.has(c.id):
@@ -1131,6 +1374,7 @@ func update_citizens(a: float) -> void:
 					pose = "sleep"
 				elif sp != "" and pose in ["idle", "work", "talk"]:
 					pose = sp
+			rig.gap = _mate_gap(c.id, n)
 			_pose(rig, c, pose, dt)
 			_face(rig, c)
 			if rig.disguise != null:
