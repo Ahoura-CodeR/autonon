@@ -1,3 +1,13 @@
+# وضعیت ۲۳ نوامبر (بالاتر از همه بخوان)
+
+- `master` = `8c91ae1`، تمیز. شش سکانس ۷۲۰p و `out/mp4/seg_*.mp4` دست‌نخورده و قابل انتشار.
+- برنچ کاری: **`try-poses-remake`** = `842e3fb` (master + ریمیک ژست‌ها، فقط `src/view/city_actors.gd`، +۲۵۴/−۱۰): `walk`, `work` (سه واریانت), `eat`, `sit` (چهار واریانت), `lean_love`, `kiss`, `sneak_grab` + `_pair_mates()` و `PAIR_DATES_AT_TABLE`.
+- تأییدشده: `test_poses` ۱۵/۰، `test_props` ۱۲/۰، `test_camera_director` ۲۷/۰، `test_cutaway_entry` ۵/۰، `test_narration` ۳۱/۰؛ قفل عیناً `story18 tick=7560 money=7241.92946117054 entries=273 alive=40`؛ سه برداشت سالم رندر شد (`recordings/remake_{steal,kiss,wide}.avi`).
+- اثبات‌نشده «بیشتر دیده شدن»: A/B دوربین ثابت (نمای باز ۲۰s) اختلاف ۱۰۴–۱۹۲ پیکسل از ۲۳۰٬۴۰۰ (۰٫۰۵–۰٫۰۸٪) و حرکت یکسان (۱۱۴۵ در برابر ۱۱۴۴). A/B دوربین کارگردان از ثانیهٔ ۸ بی‌اعتبار است: قاب‌بندی فرق می‌کند (لومینانس ۱۱۲ در برابر ۱۰۲)، علت ناشناخته (حدس: `_pair_mates`/`_assign_stations`).
+- قدم بعدی: شش سکانس روی همین برنچ (~۲۰ دقیقه) و دیدن `seg_arrest1` و `seg_verdict`؛ اگر بهتر نبود ستِ `master` سر جایش است. کات‌لیست هر سکانس دوباره چک شود.
+- پارک‌شده و مرج‌نشده: `try-poses2` (برشِ ژست) و `try-poses3` (`hard_open` + پچ شفافیت GPT). در `try-poses3` ثابت‌های محو ۹/۳۴/۰٫۱۲ است، یعنی ساختمانِ ۲۶ متری آلفای ~۰٫۷۲ می‌گیرد (قبلاً ~۰٫۲۸) — شبِ داخلی تست نشده.
+- کپیِ سورس برای انتقال: `C:\Users\Ahoura\Desktop\a\civitas_src_try-poses-remake.zip`.
+
 # HANDOFF — CIVITAS، نشست بعدی
 
 این فایل را کامل بخوان. پیش از هر کاری `skill_view("civitas-project")` را هم بارگذاری کن.
