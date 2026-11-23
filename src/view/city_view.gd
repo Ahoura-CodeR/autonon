@@ -378,6 +378,11 @@ func _push(mat: Material, xf: Transform3D, mesh: Mesh = null) -> void:
 		var source_id := mat.get_instance_id()
 		if not _active_building_material_map.has(source_id):
 			var isolated := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			# Give the inverted-hull outline a per-building material as well; otherwise
+			# its opaque pass remains visible after the wall itself starts fading.
+			if isolated.next_pass is StandardMaterial3D:
+				isolated.next_pass = (isolated.next_pass as StandardMaterial3D).duplicate()
+				_active_building_materials.append(isolated.next_pass as StandardMaterial3D)
 			_active_building_material_map[source_id] = isolated
 			_active_building_materials.append(isolated)
 			# Keep quality-profile texture swaps in sync with these isolated copies.
@@ -932,15 +937,148 @@ func _build_open_space(root: Node3D, b: Building, st: Dictionary) -> void:
 	_flush_batch(root)
 
 
-## Cutaway reveals only the occupied building under the centre of the camera view.
+## Zoom cutaway reveals the building under the centre of the camera view.
 ## A revealed shell is dithered, not hidden: the building keeps its outline, the room inside shows
 ## through it, and a camera that ends up inside a shell still sees the city instead of black.
 ## Alpha hash is the one transparency mode that needs no depth sorting (see the note below).
 ## Gradual, distance-driven fade: at FADE_FAR the shell is solid, at FADE_NEAR a faint dither,
 ## so a building thins out as the camera closes in instead of popping away in one frame.
-const FADE_NEAR := 18.0
-const FADE_FAR := 55.0
-const FADE_MIN := 0.08
+const FADE_NEAR := 9.0
+const FADE_FAR := 34.0
+const FADE_MIN := 0.12
+
+
+var _reveal_dbg: Dictionary = {}
+var _hard_open_bid := -1
+
+# Keep the selected building stable when the camera's centre ray crosses a lot edge.
+var _stable_reveal_bid := -1
+var _candidate_reveal_bid := -1
+var _candidate_reveal_time := 0.0
+const REVEAL_SWITCH_DELAY := 0.20
+const CUTAWAY_FADE_SPEED := 2.8
+
+## Opens one building by switching its shell batches off (walls, roof and their inverted-hull outline pass
+## go together; floor, furniture and the doorway are separate batches and stay). This is the visibility
+## switch the cutaway docs describe; it does not depend on the alpha-hash fade, whose bookkeeping
+## (item["alpha"]) can say 0.08 while the shell still draws. Used for the director's close indoor shots.
+func hard_open(bid: int) -> void:
+	if _hard_open_bid >= 0 and _hard_open_bid != bid:
+		release_hard_open()
+	_hard_open_bid = bid
+	_set_hard_open(bid, true)
+
+
+func release_hard_open() -> void:
+	if _hard_open_bid < 0:
+		return
+	var bid := _hard_open_bid
+	_hard_open_bid = -1
+	_set_hard_open(bid, false)
+
+
+func _set_hard_open(bid: int, opened: bool) -> void:
+	for item in _cut:
+		if int(item.get("building_id", -1)) != bid:
+			continue
+		for node in item.get("shell", []):
+			if is_instance_valid(node):
+				(node as Node3D).visible = not opened
+		var bulb: OmniLight3D = item.get("bulb")
+		if is_instance_valid(bulb):
+			bulb.visible = opened
+		var roof_sign: Node3D = item.get("sign")
+		if is_instance_valid(roof_sign):
+			roof_sign.visible = not opened
+		if not opened:
+			item["alpha"] = 1.0          # the next reveal pass re-fades it from a clean state
+			_set_shell_alpha(item, 1.0)
+
+
+## What the shell of one building is REALLY doing, read from its nodes and materials rather than from the
+## cutaway's bookkeeping: {nodes, hidden (not visible in the tree), mat_alpha_min, transparency of the first material}.
+func shell_state(bid: int) -> Dictionary:
+	var out := {"nodes": 0, "hidden": 0, "mat_alpha_min": 1.0, "transparency": -1}
+	for item in _cut:
+		if int(item.get("building_id", -1)) != bid:
+			continue
+		for node in item.get("shell", []):
+			if is_instance_valid(node):
+				out["nodes"] = int(out["nodes"]) + 1
+				if not (node as Node3D).is_visible_in_tree():
+					out["hidden"] = int(out["hidden"]) + 1
+		for m in item.get("mats", []):
+			var mat := m as StandardMaterial3D
+			if mat != null:
+				out["mat_alpha_min"] = minf(float(out["mat_alpha_min"]), mat.albedo_color.a)
+				if int(out["transparency"]) < 0:
+					out["transparency"] = int(mat.transparency)
+	return out
+
+
+## What the roof reveal decided on the last frame: reveal_bid, active_bid, cam_bid, focus, distances.
+func reveal_state() -> Dictionary:
+	return _reveal_dbg
+
+
+## The cutaway's BOOKKEEPING value for a shell (1 = opaque). Not proof of what is on screen: see shell_state.
+func shell_alpha(bid: int) -> float:
+	for item in _cut:
+		if int(item.get("building_id", -1)) == bid:
+			return float(item.get("alpha", 1.0))
+	return 1.0
+
+
+## Would the roof reveal open building `bid` for a camera at `cam_pos` looking at `aim`? Same selection
+## as _update_cutaway (nearest footprint to where the centre ray meets the ground, camera < 34 m from its
+## centre, focus < 14 m from the footprint), plus the fade the camera distance would give.
+## in_rect says whether the aim itself is inside the building's footprint.
+func reveal_preview(aim: Vector3, cam_pos: Vector3, bid: int) -> Dictionary:
+	var out := {"open": false, "active_bid": -1, "alpha": 1.0, "in_rect": false, "focus": Vector3.ZERO}
+	var dir := (aim + Vector3(0.0, 0.6, 0.0) - cam_pos).normalized()
+	if dir.y > -0.001:
+		return out
+	var focus := cam_pos + dir * (-cam_pos.y / dir.y)
+	out["focus"] = focus
+	var nearest := INF
+	var active_index := -1
+	var active_distance := INF
+	for i in _cut.size():
+		var rect: Rect2i = _cut[i]["rect"]
+		var centre: Vector3 = _cut[i]["center"]
+		var dx := maxf(maxf(float(rect.position.x) - focus.x, 0.0), focus.x - float(rect.end.x))
+		var dz := maxf(maxf(float(rect.position.y) - focus.z, 0.0), focus.z - float(rect.end.y))
+		var fd := Vector2(dx, dz).length()
+		if fd < nearest:
+			nearest = fd
+			active_index = i
+			active_distance = cam_pos.distance_to(centre)
+		if rect.has_point(Vector2i(roundi(focus.x), roundi(focus.z))):
+			active_index = i
+			active_distance = cam_pos.distance_to(centre)
+			break
+	if active_index < 0:
+		return out
+	var active_bid := int(_cut[active_index].get("building_id", -1))
+	var own: Rect2i = Rect2i()
+	for item in _cut:
+		if int(item.get("building_id", -1)) == bid:
+			own = item["rect"]
+	out["active_bid"] = active_bid
+	out["in_rect"] = own.has_point(Vector2i(roundi(aim.x), roundi(aim.z)))
+	var alpha := _fade_for(active_distance)
+	out["alpha"] = alpha
+	out["open"] = active_bid == bid and active_distance < 34.0 and nearest < 14.0 and alpha <= 0.35
+	return out
+
+
+## Footprints and heights of every building, for the director's line-of-sight test (ShotSpecs.ray_blocked).
+func shell_boxes() -> Array:
+	var out: Array = []
+	for item in _cut:
+		var r: Rect2i = item["rect"]
+		out.append({"bid": int(item.get("building_id", -1)), "rect": Rect2(Vector2(r.position), Vector2(r.size)), "h": float(item.get("h", 2.6))})
+	return out
 
 
 func _fade_for(dist: float) -> float:
@@ -963,7 +1101,10 @@ func _set_shell_alpha(item: Dictionary, a: float) -> void:
 		var mat := m as StandardMaterial3D
 		if mat == null:
 			continue
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH if dithered else BaseMaterial3D.TRANSPARENCY_DISABLED
+		# Use real alpha blending for a readable cutaway (rather than a stippled/dithered shell).
+		# Transparent shell batches must not write depth, otherwise they still occlude the room.
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if dithered else BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED if dithered else BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 		mat.albedo_color.a = a
 	for node in item.get("shell", []):
 		if is_instance_valid(node):
@@ -980,7 +1121,7 @@ func _set_shell_alpha(item: Dictionary, a: float) -> void:
 
 ## Opening every occupied building at once made whole blocks disappear and left the
 ## viewer looking at unrelated interiors. Opaque visibility switches avoid alpha sorting.
-func _update_cutaway() -> void:
+func _update_cutaway(delta: float) -> void:
 	if world == null or _cut.is_empty():
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -1023,9 +1164,27 @@ func _update_cutaway() -> void:
 			active_distance = cam.global_position.distance_to(centre)
 			break
 	var active_bid := int(_cut[active_index].get("building_id", -1)) if active_index >= 0 else -1
-	# A day starts at 06:00 and the director films an interior from 26 m, so a building inside the
-	# shot stays faded open rather than shut.
-	var reveal_bid := active_bid if occupied.has(active_bid) and active_distance < 34.0 and nearest_distance < 14.0 else -1
+	# Reveal the building selected by the centre-screen ground ray whenever the camera
+	# is zoomed in. This is deliberately independent of occupancy: every furnished
+	# building can be inspected by the player.
+	var requested_reveal_bid := active_bid if active_distance < FADE_FAR and nearest_distance < 18.0 else -1
+
+	# Hysteresis: do not switch the cutaway target immediately when the centre ray
+	# jitters across adjacent lot boundaries. A short confirmation window prevents
+	# distant buildings from rapidly opening and closing.
+	if requested_reveal_bid == _stable_reveal_bid:
+		_candidate_reveal_bid = requested_reveal_bid
+		_candidate_reveal_time = 0.0
+	elif requested_reveal_bid != _candidate_reveal_bid:
+		_candidate_reveal_bid = requested_reveal_bid
+		_candidate_reveal_time = 0.0
+	else:
+		_candidate_reveal_time += delta
+		if _candidate_reveal_time >= REVEAL_SWITCH_DELAY:
+			_stable_reveal_bid = _candidate_reveal_bid
+			_candidate_reveal_time = 0.0
+	var reveal_bid := _stable_reveal_bid
+
 	# The building the camera is physically inside right now: without this, a camera that ends up in a
 	# roof films the inside of an opaque shell and the frame is black.
 	var cam_bid := -1
@@ -1038,15 +1197,32 @@ func _update_cutaway() -> void:
 		if cam_pos.y < top:
 			cam_bid = int(item.get("building_id", -1))
 		break
+	# Close in, switch the shell off outright. The alpha fade alone still drew the roof
+	# (measured: 32% of the frame was roof at 8 m with alpha reported as 0.08).
+	if reveal_bid >= 0 and active_distance <= 18.0:
+		hard_open(reveal_bid)
+	else:
+		release_hard_open()
+	_reveal_dbg = {"reveal_bid": reveal_bid, "active_bid": active_bid, "cam_bid": cam_bid, "focus": focus,
+		"active_distance": active_distance, "nearest": nearest_distance}
 	for item in _cut:
 		var bid := int(item.get("building_id", -1))
-		var a := 1.0
+		if bid == _hard_open_bid:
+			continue                     # held open by hard_open: the shell is switched off, nothing to fade
+		var target_alpha := 1.0
 		if bid == reveal_bid or bid == cam_bid:
-			a = _fade_for(cam.global_position.distance_to(item["center"]))
-		if absf(a - float(item.get("alpha", 1.0))) < 0.02:
+			target_alpha = _fade_for(cam.global_position.distance_to(item["center"]))
+
+		# Smooth both opening and closing. This also lets the previous target finish
+		# fading out instead of popping opaque on the exact frame the target changes.
+		var current_alpha := float(item.get("alpha", 1.0))
+		var next_alpha := move_toward(current_alpha, target_alpha, CUTAWAY_FADE_SPEED * maxf(delta, 0.0))
+		if absf(next_alpha - current_alpha) < 0.002 and absf(target_alpha - next_alpha) < 0.002:
+			next_alpha = target_alpha
+		if absf(next_alpha - current_alpha) < 0.0005:
 			continue
-		item["alpha"] = a
-		_set_shell_alpha(item, a)
+		item["alpha"] = next_alpha
+		_set_shell_alpha(item, next_alpha)
 
 
 var _trees: Array = []
@@ -1251,7 +1427,7 @@ func _process(_delta: float) -> void:
 	if world != null and not _cars.is_empty(): _update_cars()
 	if actors != null: actors.update_citizens(alpha)
 	if world != null:
-		_update_cutaway()
+		_update_cutaway(_delta)
 		_update_event_fx(_delta)
 
 ## Wall height per building type; event effects reuse it to sit on the roof.
