@@ -1285,6 +1285,64 @@ func _tree_part(parts: Dictionary, key: String, xf: Transform3D, col: Color) -> 
 	(parts[key]["xf"] as Array).append(xf)
 	(parts[key]["col"] as Array).append(col)
 
+## Hills in the ring, so the far green ends in a ridge instead of a bare plate. Offset is measured
+## outwards from the map rectangle (not from the centre) because a wide shot shows only ~30 m of ring
+## past the far edge: a ring drawn on a radius leaves the corners bare and the hills out of frame.
+const HILL_COUNT := 26
+const HILL_NEAR := 10.0     # metres past the map edge
+const HILL_FAR := 34.0
+const HILL_MIN_H := 10.0    # a 20 m hill 100 m out is ~190 px at 720p: the ridge does read
+const HILL_MAX_H := 26.0
+
+
+## Pure placement, so a test can check it without building a city.
+static func hill_specs(map_size: Vector2) -> Array:
+	var half := map_size * 0.5
+	var out: Array = []
+	for i in HILL_COUNT:
+		var a: float = Style.hash2(i * 13, 91) * TAU
+		var dir := Vector2(cos(a), sin(a))
+		var off: float = lerpf(HILL_NEAR, HILL_FAR, Style.hash2(i * 7, 17))
+		# distance from the centre to the map border along this direction
+		var border: float = minf(half.x / maxf(absf(dir.x), 1e-4), half.y / maxf(absf(dir.y), 1e-4))
+		var h: float = lerpf(HILL_MIN_H, HILL_MAX_H, Style.hash2(i * 5, 31))
+		var p := half + dir * (border + off)
+		# r stays under the clearance so no hill body reaches into the map, corners included
+		out.append({"x": p.x, "z": p.y, "h": h, "r": minf(h * 1.4, off * 0.6)})
+	return out
+
+
+func _flush_hills() -> void:
+	var dome := SphereMesh.new()
+	dome.radius = 1.0
+	dome.height = 2.0
+	var mat := StandardMaterial3D.new()      # instance colour, no texture: fog at 100 m hides one
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	var shades := [Color("#5f8a56"), Color("#6c9760"), Color("#7aa26b"), Color("#83978a")]
+	var specs := hill_specs(Vector2(world.map_size))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = dome
+	mm.instance_count = specs.size()
+	for i in specs.size():
+		var s: Dictionary = specs[i]
+		var h := float(s["h"])
+		var r := float(s["r"])
+		# a quarter of the dome stays under the ring ground: no floating base at the seam
+		mm.set_instance_transform(i, Transform3D(
+			Basis().scaled(Vector3(r, h * 1.25, r)),
+			Vector3(float(s["x"]), -0.30 - h * 0.25, float(s["z"]))))
+		mm.set_instance_color(i, shades[i % shades.size()].lightened(Style.hash2(i, 7) * 0.10))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	# no shadow casting: a 20 m ridge on the map border would throw a long morning shadow into the streets
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_geo.add_child(mmi)
+
+
 ## Grass tufts: one MultiMesh, three crossed quads per clump, only on grass tiles next to a road
 ## (the tile a viewer actually looks at). Placed from a hash so the seed still decides everything.
 var _grass: Array = []
@@ -1360,6 +1418,7 @@ func _build_decor() -> void:
 				_box(planter,Vector3(0,0.36,0),Vector3(0.46,0.18,0.46),_mat("#4e7a3c",0.95))
 	_flush_trees()
 	_flush_grass()
+	_flush_hills()
 
 var _cars: Array[Node3D] = []
 var _smoke: CPUParticles3D
