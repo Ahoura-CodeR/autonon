@@ -1247,9 +1247,11 @@ func update_citizens(a: float) -> void:
 	# their sprites do not collapse into one pile while waiting to enter.
 	var approach_groups: Dictionary = {}
 	for approaching in world.citizen_list:
-		if not approaching.alive or approaching.inside:
+		if not approaching.alive:
 			continue
-		if str(approaching.act.get("phase", "")) != "travel":
+		# A citizen the camera cannot show inside is drawn at the doorway, so it joins the same arc;
+		# without that, everyone sleeping in one house collapses onto the single door tile.
+		if not approaching.inside and str(approaching.act.get("phase", "")) != "travel":
 			continue
 		var approach_bid := int(approaching.act.get("building", -1))
 		var approach_building: Building = world.buildings.get(approach_bid)
@@ -1273,7 +1275,7 @@ func update_citizens(a: float) -> void:
 		if not (kind0 in ["pickpocket", "steal", "fight", "murder"]):
 			continue
 		var victim: Citizen = null
-		var best_d := 2.6
+		var best_d := 4.5
 		for o in world.citizen_list:
 			if o == c0 or not o.alive or o.inside:
 				continue
@@ -1282,6 +1284,10 @@ func update_citizens(a: float) -> void:
 				best_d = dd
 				victim = o
 		if victim != null:
+			# the thief leans in on screen, so the grab has somebody to happen to
+			var gap := Vector2(victim.pos) - Vector2(c0.pos)
+			if gap.length() > 0.05:
+				approach_offsets[c0.id] = gap.normalized() * minf(0.5, gap.length() * 0.35)
 			look_at[c0.id] = victim.id
 			look_at[victim.id] = c0.id
 			if kind0 == "fight":
@@ -1310,21 +1316,26 @@ func update_citizens(a: float) -> void:
 			var approach_offset: Vector2 = approach_offsets[c.id]
 			ground_pos.x += approach_offset.x
 			ground_pos.z += approach_offset.y
-		var indoor_bid := int(c.act.get("building", -1)) if c.inside else -1
+		# The room is only drawn when its shell is actually open. `inside` means "at the venue" for the
+		# simulation, but with the roof closed the actor would be drawn inside a solid building - the
+		# half-in/half-out look on screen - so there they stand at the doorway instead, with no bubble.
+		var opened_bid: int = view.opened_bid() if view != null else -1
+		var interior_visible: bool = c.inside and int(c.act.get("building", -1)) == opened_bid
+		var indoor_bid := int(c.act.get("building", -1)) if interior_visible else -1
 		var previous_indoor_bid := int(n.get_meta("render_inside_building", -1))
-		if not c.inside or previous_indoor_bid != indoor_bid:
+		if not interior_visible or previous_indoor_bid != indoor_bid:
 			n.position = ground_pos
 		if moving and (dx != 0.0 or dz != 0.0):
 			n.rotation.y=atan2(dx,dz)
 		var ip := Vector3.INF
-		if c.inside and _stn.has(c.id):
+		if interior_visible and _stn.has(c.id):
 			var stn: Dictionary = _stn[c.id]
 			# Preserve the actor's previous rendered position on entry, then walk
 			# from the doorway to its assigned station instead of teleporting.
 			n.set_meta("render_inside_building", indoor_bid)
 			n.position = n.position.move_toward(stn["pos"] as Vector3, dt * 3.2)
 			n.rotation.y = lerp_angle(n.rotation.y, float(stn["yaw"]), minf(1.0, dt * 8.0))
-		elif c.inside:
+		elif interior_visible:
 			n.set_meta("render_inside_building", indoor_bid)
 			ip = _interior_pos(c)
 		else:
@@ -1351,7 +1362,10 @@ func update_citizens(a: float) -> void:
 		var st: Array = _status_of(c)
 		var sname := str(st[0])
 		var icon: Node3D=n.get_meta("status_icon")
-		icon.visible = show_names and sname != "idle" and (selected or (sname in IMPORTANT_STATUS) or (cam_dist < 20.0 and sname != "walking"))
+		# No bubble for a citizen the camera is not showing inside: it used to float over the roof while
+		# the actor "was shopping", which reads exactly like an icon popping up in the street.
+		var bubble_ok: bool = not c.inside or interior_visible
+		icon.visible = bubble_ok and show_names and sname != "idle" and (selected or (sname in IMPORTANT_STATUS) or (cam_dist < 20.0 and sname != "walking"))
 		if str(n.get_meta("icon_key","")) != sname:      # redraw only when the status changes
 			for old_child in icon.get_children():
 				icon.remove_child(old_child)

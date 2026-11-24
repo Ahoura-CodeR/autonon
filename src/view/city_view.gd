@@ -1021,6 +1021,14 @@ func reveal_state() -> Dictionary:
 	return _reveal_dbg
 
 
+## The building whose shell is off right now (-1 = none): the story's hard open, else the roof reveal.
+## The actors use it to decide whether an "inside" citizen has a room to be drawn in.
+func opened_bid() -> int:
+	if _hard_open_bid >= 0:
+		return _hard_open_bid
+	return int(_reveal_dbg.get("reveal_bid", -1))
+
+
 ## The cutaway's BOOKKEEPING value for a shell (1 = opaque). Not proof of what is on screen: see shell_state.
 func shell_alpha(bid: int) -> float:
 	for item in _cut:
