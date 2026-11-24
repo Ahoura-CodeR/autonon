@@ -16,11 +16,11 @@ mkdir -p "$FRAMES_DIR" "$PROJ/recordings" "$PROJ/out"
 # verdicts below start one hour before their trial, which is what puts them inside the take.
 SEGMENTS="
 life 1 8 2 45
-layoff 4 6 1 30
-arrest1 5 6 1 30
-sentence 5 5 1 25
-arrest2 14 7 1 30
-verdict 14 5 1 25
+layoff 4 5 1 30
+arrest1 16 7 1 30
+arrest2 16 8 1 30
+sentence 17 5 1 25
+verdict 17 6 1 25
 "
 
 run_one() {
@@ -30,7 +30,7 @@ run_one() {
 	rm -f "$PROJ/out/highlights.md" "$PROJ/out/narration.md"
 	timeout 1200 "$GR" --path "$PROJ" --write-movie "$PROJ/recordings/seg_${name}.avi" \
 		--fixed-fps 30 --resolution "$RES_ARG" --quit-after "$frames" -- \
-		--seed=18 --camera=3 --speed="$speed" --profile=story --hideui=1 --litnight=1 \
+		--seed=7 --camera=3 --speed="$speed" --profile=story --hideui=1 --litnight=1 \
 		--start-day="$day" --start-hour="$hour" > "${TMPDIR:-/tmp}/seg_${name}.log" 2>&1
 	echo "exit=$? $(grep -a '^skip to' "${TMPDIR:-/tmp}/seg_${name}.log" || true)"
 	cp "$PROJ/out/highlights.md" "$PROJ/out/seg_${name}.highlights.md" 2>/dev/null || true

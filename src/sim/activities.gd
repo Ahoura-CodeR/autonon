@@ -5,6 +5,10 @@ extends RefCounted
 
 const PATH := "res://data/activities.json"
 const LOVE := ["date", "confess_love", "kiss", "gift", "invite_home"]
+## Minutes an activity rests after it finishes, so the catalogue rotates instead of repeating one winner.
+const ACT_COOLDOWN := 240
+## Utility a venue activity gets for being somewhere other than home.
+const OUTING_BONUS := 0.22
 
 # Stand-ins for venue types missing from the current world.
 const ALIAS := {
@@ -248,9 +252,14 @@ static func top_candidates(w: World, c: Citizen, limit: int) -> Array:
 		if not eligible(w, c, def):
 			continue
 		var s := utility(w, c, def)
+		var bid := pick_venue(c, w, def)
+		# Going out is its own motive. With every need met, a citizen otherwise only showers, eats and
+		# plays board games at home, and the cafe, gym and cinema never get a single visit.
+		if bid >= 0 and bid != c.home:
+			s += OUTING_BONUS
 		if s < 0.12:
 			continue
-		scored.append({"score": s, "aid": str(def["id"]), "def": def})
+		scored.append({"score": s, "aid": str(def["id"]), "def": def, "bid": bid})
 	if scored.is_empty():
 		return []
 	scored.sort_custom(func(a, b): return float(a["score"]) > float(b["score"]))
@@ -258,9 +267,17 @@ static func top_candidates(w: World, c: Citizen, limit: int) -> Array:
 	for i in mini(limit, scored.size()):
 		var item: Dictionary = scored[i]
 		var def: Dictionary = item["def"]
+		# Love activities name their partner here, so the action carries who it is. Without a target the
+		# partner was only guessed by proximity after the fact and a date was one lonely citizen.
+		var target := -1
+		if str(item["aid"]) in LOVE:
+			var mate := partner_of(c, w, 25.0)
+			if mate != null:
+				target = mate.id
 		out.append({
 			"type": "activity", "aid": str(item["aid"]),
-			"building": pick_venue(c, w, def), "score": float(item["score"]),
+			"building": int(item.get("bid", -1)), "score": float(item["score"]),
+			"target": target,
 			"reason": _reason(c, def),
 		})
 	return out
@@ -361,6 +378,11 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 	if str(def["id"]) in LOVE:
 		for lid in LOVE:
 			c.cool["act_" + lid] = w.tick + 420
+	# Every catalogue activity rests after it finishes. Without this the biggest need bundle wins every
+	# decision for the rest of the day: picnic alone was 43% of all venue spells in two days and the
+	# cafe, gym, shop and restaurant were never picked at all.
+	var mine := "act_" + str(def["id"])
+	c.cool[mine] = maxi(int(c.cool.get(mine, 0)), w.tick + maxi(ACT_COOLDOWN, int(def.get("mins", 30))))
 	if str(def["id"]) == "date" or str(def["id"]) == "confess_love":
 		w.count("dates")
 	if cls == "social" or str(def["id"]) == "date":

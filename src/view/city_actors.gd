@@ -1319,8 +1319,8 @@ func update_citizens(a: float) -> void:
 		# The room is only drawn when its shell is actually open. `inside` means "at the venue" for the
 		# simulation, but with the roof closed the actor would be drawn inside a solid building - the
 		# half-in/half-out look on screen - so there they stand at the doorway instead, with no bubble.
-		var opened_bid: int = view.opened_bid() if view != null else -1
-		var interior_visible: bool = c.inside and int(c.act.get("building", -1)) == opened_bid
+		var opened_bid: int = -1 if view == null else int(c.act.get("building", -1))
+		var interior_visible: bool = c.inside and opened_bid >= 0 and view != null and view.is_open(opened_bid)
 		var indoor_bid := int(c.act.get("building", -1)) if interior_visible else -1
 		var previous_indoor_bid := int(n.get_meta("render_inside_building", -1))
 		if not interior_visible or previous_indoor_bid != indoor_bid:

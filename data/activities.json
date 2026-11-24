@@ -14,7 +14,11 @@
    "sfx": "sleep",
    "need": {
     "energy": 65
-   }
+   },
+   "hours": [
+    21,
+    30
+   ]
   },
   {
    "id": "shower",
@@ -67,19 +71,19 @@
   },
   {
    "id": "grocery",
-   "fa": "خرید خواروبار",
-   "cls": "base",
-   "loc": [
-    "market"
-   ],
-   "pose": "shop",
-   "mins": 30,
-   "prop": "bag",
-   "sfx": "shop",
-   "need": {
-    "hunger": 5,
-    "fun": 6
-   },
+      "fa": "خرید خواروبار",
+      "cls": "base",
+      "loc": [
+       "market"
+      ],
+      "pose": "shop",
+      "mins": 30,
+      "prop": "bag",
+      "sfx": "shop",
+      "need": {
+       "hunger": 12,
+       "fun": 10
+      },
    "money": -12,
    "hours": [
     8,
@@ -530,8 +534,8 @@
    "fx": "steam",
    "sfx": "coffee",
    "need": {
-    "fun": 26,
-    "social": 14
+    "fun": 28,
+    "social": 16
    },
    "money": -6,
    "hours": [
@@ -565,19 +569,19 @@
   },
   {
    "id": "gym_workout",
-   "fa": "تمرین در باشگاه",
-   "cls": "leisure",
-   "loc": [
-    "gym"
-   ],
-   "pose": "exercise",
-   "mins": 70,
-   "prop": "dumbbell",
-   "fx": "sweat",
-   "need": {
-    "fun": 18,
-    "hygiene": -12,
-    "meaning": 8
+      "fa": "تمرین در باشگاه",
+      "cls": "leisure",
+      "loc": [
+       "gym"
+      ],
+      "pose": "exercise",
+      "mins": 70,
+      "prop": "dumbbell",
+      "fx": "sweat",
+      "need": {
+       "fun": 20,
+       "hygiene": -6,
+       "meaning": 12
    },
    "money": -8,
    "hours": [
@@ -618,18 +622,19 @@
   },
   {
    "id": "picnic",
-   "fa": "پیک‌نیک",
-   "cls": "leisure",
-   "loc": [
-    "outdoor"
-   ],
-   "pose": "sit",
-   "mins": 80,
-   "prop": "basket",
-   "need": {
-    "fun": 24,
-    "hunger": 20,
-    "social": 18
+      "fa": "پیکنیک",
+      "cls": "leisure",
+      "loc": [
+       "outdoor"
+      ],
+      "pose": "sit",
+      "mins": 80,
+      "money": -4,
+      "prop": "basket",
+      "need": {
+       "fun": 14,
+       "hunger": 10,
+       "social": 12
    }
   },
   {
@@ -643,7 +648,7 @@
    "mins": 110,
    "prop": "popcorn",
    "need": {
-    "fun": 30
+    "fun": 38
    },
    "money": -10,
    "hours": [

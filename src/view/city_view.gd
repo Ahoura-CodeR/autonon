@@ -950,6 +950,15 @@ const FADE_MIN := 0.12
 
 var _reveal_dbg: Dictionary = {}
 var _hard_open_bid := -1
+## Shells the reveal set switched off this frame (see _reveal_set). The story's hard open is separate.
+var _open_ids: Array = []
+## Every building the frame shows inside this radius opens together, not just the one under the centre.
+const REVEAL_SET_DIST := 34.0
+## Inside this distance the shell is switched off outright. It equals the set radius on purpose: the
+## alpha fade leaves a x-ray slab that reads as a glitch when five buildings are half seen, and the
+## visibility switch is the only thing that actually shows the room (measured: 32% of the frame was
+## still roof at 8 m with alpha 0.08).
+const HARD_OPEN_DIST := 34.0
 
 # Keep the selected building stable when the camera's centre ray crosses a lot edge.
 var _stable_reveal_bid := -1
@@ -963,36 +972,65 @@ const CUTAWAY_FADE_SPEED := 2.8
 ## switch the cutaway docs describe; it does not depend on the alpha-hash fade, whose bookkeeping
 ## (item["alpha"]) can say 0.08 while the shell still draws. Used for the director's close indoor shots.
 func hard_open(bid: int) -> void:
-	if _hard_open_bid >= 0 and _hard_open_bid != bid:
-		release_hard_open()
 	_hard_open_bid = bid
-	_set_hard_open(bid, true)
+	_apply_open_set()
 
 
 func release_hard_open() -> void:
-	if _hard_open_bid < 0:
-		return
-	var bid := _hard_open_bid
 	_hard_open_bid = -1
-	_set_hard_open(bid, false)
+	_apply_open_set()
 
 
-func _set_hard_open(bid: int, opened: bool) -> void:
+## Every building the frame actually shows inside REVEAL_SET_DIST. A point test on the footprint centre
+## alone would drop a house that is half in frame, so the four corners are tested as well.
+func _reveal_set(cam: Camera3D) -> Dictionary:
+	var out: Dictionary = {}
+	if cam == null:
+		return out
+	var gap := cam.global_position
 	for item in _cut:
-		if int(item.get("building_id", -1)) != bid:
+		var centre: Vector3 = item.get("center", Vector3.ZERO)
+		if gap.distance_to(centre) > REVEAL_SET_DIST:
 			continue
+		var rect: Rect2i = item["rect"]
+		var h := float(item.get("h", 0.0))
+		var pts := [
+			centre,
+			Vector3(rect.position.x, 0.5, rect.position.y),
+			Vector3(rect.end.x, 0.5, rect.position.y),
+			Vector3(rect.position.x, 0.5, rect.end.y),
+			Vector3(rect.end.x, 0.5, rect.end.y),
+			Vector3(centre.x, h, centre.z),
+		]
+		for p in pts:
+			if cam.is_position_in_frustum(p):
+				out[int(item.get("building_id", -1))] = true
+				break
+	return out
+
+
+## Switch the shells of `_open_ids` (plus the story's hard-open building) off, and everything else on.
+func _apply_open_set() -> void:
+	for item in _cut:
+		var bid := int(item.get("building_id", -1))
+		var open: bool = bid == _hard_open_bid or _open_ids.has(bid)
 		for node in item.get("shell", []):
 			if is_instance_valid(node):
-				(node as Node3D).visible = not opened
+				(node as Node3D).visible = not open
 		var bulb: OmniLight3D = item.get("bulb")
 		if is_instance_valid(bulb):
-			bulb.visible = opened
+			bulb.visible = open
 		var roof_sign: Node3D = item.get("sign")
 		if is_instance_valid(roof_sign):
-			roof_sign.visible = not opened
-		if not opened:
+			roof_sign.visible = not open
+		if not open and float(item.get("alpha", 1.0)) < 1.0:
 			item["alpha"] = 1.0          # the next reveal pass re-fades it from a clean state
 			_set_shell_alpha(item, 1.0)
+
+
+## Is this building's shell off right now? The actors draw a citizen's room only then.
+func is_open(bid: int) -> bool:
+	return bid >= 0 and (bid == _hard_open_bid or _open_ids.has(bid))
 
 
 ## What the shell of one building is REALLY doing, read from its nodes and materials rather than from the
@@ -1021,12 +1059,11 @@ func reveal_state() -> Dictionary:
 	return _reveal_dbg
 
 
-## The building whose shell is off right now (-1 = none): the story's hard open, else the roof reveal.
-## The actors use it to decide whether an "inside" citizen has a room to be drawn in.
+## The building whose shell is off right now (-1 = none). Kept for the probes; several can be open.
 func opened_bid() -> int:
 	if _hard_open_bid >= 0:
 		return _hard_open_bid
-	return int(_reveal_dbg.get("reveal_bid", -1))
+	return int(_open_ids[0]) if not _open_ids.is_empty() else int(_reveal_dbg.get("reveal_bid", -1))
 
 
 ## The cutaway's BOOKKEEPING value for a shell (1 = opaque). Not proof of what is on screen: see shell_state.
@@ -1205,20 +1242,32 @@ func _update_cutaway(delta: float) -> void:
 		if cam_pos.y < top:
 			cam_bid = int(item.get("building_id", -1))
 		break
-	# Close in, switch the shell off outright. The alpha fade alone still drew the roof
+	# The whole visible neighbourhood opens, not just the building under the centre of the screen: a shot
+	# at 26 m frames five or six houses and the activity can be in any of them. Shells inside
+	# HARD_OPEN_DIST are switched off outright, because the alpha fade alone still drew the roof
 	# (measured: 32% of the frame was roof at 8 m with alpha reported as 0.08).
-	if reveal_bid >= 0 and active_distance <= 18.0:
-		hard_open(reveal_bid)
-	else:
-		release_hard_open()
-	_reveal_dbg = {"reveal_bid": reveal_bid, "active_bid": active_bid, "cam_bid": cam_bid, "focus": focus,
-		"active_distance": active_distance, "nearest": nearest_distance}
+	var revealed := _reveal_set(cam)
+	if reveal_bid >= 0:
+		revealed[reveal_bid] = true
+	if cam_bid >= 0:
+		revealed[cam_bid] = true
+	var want_open: Array = []
 	for item in _cut:
 		var bid := int(item.get("building_id", -1))
-		if bid == _hard_open_bid:
-			continue                     # held open by hard_open: the shell is switched off, nothing to fade
+		if revealed.has(bid) and cam.global_position.distance_to(item["center"]) <= HARD_OPEN_DIST:
+			want_open.append(bid)
+	want_open.sort()
+	if want_open != _open_ids:
+		_open_ids = want_open
+		_apply_open_set()
+	_reveal_dbg = {"reveal_bid": reveal_bid, "active_bid": active_bid, "cam_bid": cam_bid, "focus": focus,
+		"active_distance": active_distance, "nearest": nearest_distance, "open_ids": _open_ids}
+	for item in _cut:
+		var bid := int(item.get("building_id", -1))
+		if bid == _hard_open_bid or _open_ids.has(bid):
+			continue                     # shell switched off: nothing to fade
 		var target_alpha := 1.0
-		if bid == reveal_bid or bid == cam_bid:
+		if revealed.has(bid):
 			target_alpha = _fade_for(cam.global_position.distance_to(item["center"]))
 
 		# Smooth both opening and closing. This also lets the previous target finish

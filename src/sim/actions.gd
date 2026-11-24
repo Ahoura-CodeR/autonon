@@ -38,6 +38,26 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 	c.act["dest_y"] = dest.y
 	c.path = route["path"]
 	c.state = "moving"
+	_send_partner(c, w, cand)
+
+
+## A love beat is two people: the partner walks to the same venue and the same activity, so a date is a
+## pair on screen instead of one citizen sitting alone in a cafe. Only a partner who is free (idle or
+## already walking) is taken; someone asleep or at work is left alone.
+static func _send_partner(c: Citizen, w: World, cand: Dictionary) -> void:
+	if bool(cand.get("joined", false)):
+		return
+	if str(c.act.get("type", "")) != "activity" or not (str(c.act.get("aid", "")) in Activities.LOVE):
+		return
+	var mate: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+	if mate == null or not mate.alive or mate == c:
+		return
+	if str(mate.act.get("aid", "")) == str(c.act.get("aid", "")):
+		return
+	if not (mate.act.is_empty() or str(mate.act.get("phase", "")) == "travel"):
+		return
+	begin(mate, w, {"type": "activity", "aid": str(c.act.get("aid", "")),
+		"building": int(c.act.get("building", -1)), "target": c.id, "joined": true})
 
 
 static func cancel(c: Citizen, w: World) -> void:
