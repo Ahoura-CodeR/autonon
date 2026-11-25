@@ -50,7 +50,7 @@ func _init() -> void:
 	keys.sort()
 	for k in keys:
 		out += "- %s: %d\n" % [str(k), int(counts[k])]
-	out += "\n## rows (crime: view victim = nearest outdoor citizen within 4.5, sim victim = Activities._nearby_partner at the start of the act)\n"
+	out += "\n## rows (crime: view victim = same pick as the view (Activities._nearby_partner, 6.0; indoor/dead victim = none), sim victim = Activities._nearby_partner at the start of the act)\n"
 	for r in rows:
 		out += str(r) + "\n"
 	print(out)
@@ -69,16 +69,10 @@ func _when(w: World) -> String:
 
 func _crime_row(w: World, c: Citizen, aid: String, counts: Dictionary) -> String:
 	var bid: int = int(c.act.get("building", -1))
-	var view_victim: Citizen = null
-	if not c.inside:
-		var best_d: float = 4.5
-		for o: Citizen in w.citizen_list:
-			if o == c or not o.alive or o.inside:
-				continue
-			var dd: float = Vector2(o.pos).distance_to(Vector2(c.pos))
-			if dd < best_d:
-				best_d = dd
-				view_victim = o
+	# Mirrors src/view/city_actors.gd: the view uses the sim's own pick, and an indoor or dead victim means no target.
+	var view_victim: Citizen = Activities._nearby_partner(c, w, bid)
+	if view_victim != null and not c.inside and (view_victim.inside or not view_victim.alive):
+		view_victim = null
 	var sim_victim: Citizen = Activities._nearby_partner(c, w, bid)
 	var vv: String = "-" if view_victim == null else view_victim.name
 	var sv: String = "-" if sim_victim == null else sim_victim.name

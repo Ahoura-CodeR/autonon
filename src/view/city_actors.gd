@@ -1269,6 +1269,7 @@ func update_citizens(a: float) -> void:
 	var brawl: Dictionary = {}
 	var look_at: Dictionary = {}
 	var no_target: Dictionary = {}     # criminals with nobody to do it to on screen: no grab at thin air
+	var lone_love: Dictionary = {}     # kiss/lean with no partner paired on screen: no embrace with thin air
 	for c0 in world.citizen_list:
 		if not c0.alive:
 			continue
@@ -1304,6 +1305,10 @@ func update_citizens(a: float) -> void:
 		var mc: Citizen = world.citizens.get(int(km))
 		if mc != null and not mc.inside and not look_at.has(km):
 			look_at[km] = int(_mates[km])
+	for lc in world.citizen_list:
+		if lc.alive and str(lc.act.get("type", "")) == "activity" and str(lc.act.get("phase", "")) == "do" \
+				and str(lc.act.get("aid", "")) in PAIR_AIDS and not _mates.has(lc.id):
+			lone_love[lc.id] = true
 	for c in world.citizen_list:
 		if not c.alive:
 			if _nodes.has(c.id):
@@ -1376,6 +1381,12 @@ func update_citizens(a: float) -> void:
 		name_label.modulate=LABEL_SELECTED if selected else LABEL_TEXT
 		var st: Array = _status_of(c)
 		var sname := str(st[0])
+		# A bubble must never promise what the pose does not show: no victim means no "stealing"/"fighting",
+		# no partner means no "in love".
+		if no_target.has(c.id) and sname in ["stealing", "fighting"]:
+			sname = "idle"
+		elif lone_love.has(c.id) and sname == "in love":
+			sname = "idle"
 		var icon: Node3D=n.get_meta("status_icon")
 		# No bubble for a citizen the camera is not showing inside: it used to float over the roof while
 		# the actor "was shopping", which reads exactly like an icon popping up in the street.
@@ -1398,6 +1409,8 @@ func update_citizens(a: float) -> void:
 			elif brawl.has(c.id):
 				pose = "fight"
 			elif no_target.has(c.id) and pose in ["sneak_grab", "fight", "crouch_light"]:
+				pose = "idle"
+			elif lone_love.has(c.id) and pose in ["lean_love", "kiss"]:
 				pose = "idle"
 			elif c.inside and _stn.has(c.id):
 				var sp := str((_stn[c.id] as Dictionary)["pose"])
