@@ -1,0 +1,41 @@
+CIVITAS overnight run 
+[10:38:20.02] START
+[10:38:20.08] STEP 1: import project
+[10:38:55.92] STEP 2: sim lock check
+[10:42:13.87] LOCK OK - seed 18 world is unchanged
+[10:42:13.89] STEP 3: animation test (12 s)
+[10:44:15.21]   - and anim_t6/t7/t8.png
+[10:44:15.22] STEP 4: night test (20 s, day 1 hour 21)
+[10:45:57.32]   -
+[10:45:57.33] STEP 5: acceptance sample (60 s, 12 frames)
+[10:50:33.20]   -
+[10:50:33.22] STEP 6: six segments 720p (about 15 min)
+[11:14:43.54]   - and seg_*.highlights.md
+[11:14:43.57] STEP 7: run_all test suite (about 40 min)
+    == 42 checks, 0 failed ==
+    == 4 checks, 0 failures ==
+    == 31 checks, 0 failed ==
+    == 46 checks, 0 failed ==
+    == 9 checks, 0 failures ==
+    == 27 checks, 0 failed ==
+    == 7 checks, 0 failed ==
+    == 5 checks, 0 failures ==
+    == 5 checks, 0 failed ==
+    == 19 checks, 0 failed ==
+    == 15 checks, 0 failed ==
+    == 9 checks, 0 failures ==
+    == 9 checks, 0 failures ==
+    == 31 checks, 0 failed ==
+    == 2 checks, 0 failures ==
+    == 15 checks, 0 failed ==
+    == 12 checks, 0 failed ==
+    == 4 checks, 0 failed ==
+    == 23 checks, 0 failed ==
+    == 11 checks, 0 failed ==
+    == 7 checks, 0 failures ==
+    == 5 checks, 0 failures ==
+== 30 suites, 0 failed ==
+[11:47:54.16]   -
+[11:47:54.21] STEP 8: six segments 1080p (about 30 min) + MP4
+[12:19:40.19]   -
+[12:19:40.27] DONE

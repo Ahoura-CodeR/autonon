@@ -1,0 +1,16 @@
+[aist#0:1/pcm_s32le @ 000001532108b800] Guessed Channel Layout: stereo
+Input #0, avi, from 'recordings\r720\seg_life.avi':
+  Duration: 00:00:45.00, start: 0.000000, bitrate: 21227 kb/s
+  Stream #0:0: Video: mjpeg (Baseline) (MJPG / 0x47504A4D), yuvj420p(pc, bt470bg/unknown/unknown), 1280x720 [SAR 1:1 DAR 16:9], 18157 kb/s, 30 fps, 30 tbr, 30 tbn
+  Stream #0:1: Audio: pcm_s32le ([1][0][0][0] / 0x0001), 48000 Hz, stereo, s32, 3072 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (mjpeg (native) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Video: wrapped_avframe, yuvj420p(pc, bt470bg/unknown/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn
+    Metadata:
+      encoder         : Lavc63.1.101 wrapped_avframe
+frame=   94 fps=0.0 q=-0.0 size=N/A time=00:00:03.13 bitrate=N/A speed=6.13x elapsed=0:00:00.51    frame=  190 fps=186 q=-0.0 size=N/A time=00:00:06.33 bitrate=N/A speed=6.19x elapsed=0:00:01.02    frame=  285 fps=184 q=-0.0 size=N/A time=00:00:09.50 bitrate=N/A speed=6.13x elapsed=0:00:01.54    frame=  381 fps=185 q=-0.0 size=N/A time=00:00:12.70 bitrate=N/A speed=6.18x elapsed=0:00:02.05    frame=  474 fps=184 q=-0.0 size=N/A time=00:00:15.80 bitrate=N/A speed=6.13x elapsed=0:00:02.57    frame=  561 fps=182 q=-0.0 size=N/A time=00:00:18.70 bitrate=N/A speed=6.06x elapsed=0:00:03.08    frame=  653 fps=181 q=-0.0 size=N/A time=00:00:21.76 bitrate=N/A speed=6.03x elapsed=0:00:03.61    frame=  753 fps=183 q=-0.0 size=N/A time=00:00:25.10 bitrate=N/A speed=6.09x elapsed=0:00:04.11    frame=  855 fps=185 q=-0.0 size=N/A time=00:00:28.50 bitrate=N/A speed=6.16x elapsed=0:00:04.62    frame=  952 fps=185 q=-0.0 size=N/A time=00:00:31.73 bitrate=N/A speed=6.16x elapsed=0:00:05.15    frame= 1043 fps=184 q=-0.0 size=N/A time=00:00:34.76 bitrate=N/A speed=6.14x elapsed=0:00:05.66    frame= 1133 fps=183 q=-0.0 size=N/A time=00:00:37.76 bitrate=N/A speed=6.12x elapsed=0:00:06.17    frame= 1226 fps=183 q=-0.0 size=N/A time=00:00:40.86 bitrate=N/A speed= 6.1x elapsed=0:00:06.70    frame= 1314 fps=182 q=-0.0 size=N/A time=00:00:43.80 bitrate=N/A speed=6.07x elapsed=0:00:07.21    [out#0/null @ 0000015321073f40] video:559KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame= 1350 fps=182 q=-0.0 Lsize=N/A time=00:00:45.00 bitrate=N/A speed=6.07x elapsed=0:00:07.41    

@@ -1,0 +1,4 @@
+Godot Engine v4.4.stable.official.4c311cbee - https://godotengine.org
+
+story18 tick=7560 money=7241.92946117054 entries=273 alive=40
+balanced18 tick=14760 money=8818.96847248968 entries=628 alive=40

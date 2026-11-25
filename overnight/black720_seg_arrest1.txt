@@ -1,0 +1,16 @@
+[aist#0:1/pcm_s32le @ 000002b7779f09c0] Guessed Channel Layout: stereo
+Input #0, avi, from 'recordings\r720\seg_arrest1.avi':
+  Duration: 00:00:30.00, start: 0.000000, bitrate: 24416 kb/s
+  Stream #0:0: Video: mjpeg (Baseline) (MJPG / 0x47504A4D), yuvj420p(pc, bt470bg/unknown/unknown), 1280x720 [SAR 1:1 DAR 16:9], 21356 kb/s, 30 fps, 30 tbr, 30 tbn
+  Stream #0:1: Audio: pcm_s32le ([1][0][0][0] / 0x0001), 48000 Hz, stereo, s32, 3072 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (mjpeg (native) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Video: wrapped_avframe, yuvj420p(pc, bt470bg/unknown/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn
+    Metadata:
+      encoder         : Lavc63.1.101 wrapped_avframe
+frame=   85 fps=0.0 q=-0.0 size=N/A time=00:00:02.83 bitrate=N/A speed=5.45x elapsed=0:00:00.51    frame=  172 fps=167 q=-0.0 size=N/A time=00:00:05.70 bitrate=N/A speed=5.53x elapsed=0:00:01.03    frame=  261 fps=168 q=-0.0 size=N/A time=00:00:08.70 bitrate=N/A speed=5.59x elapsed=0:00:01.55    frame=  349 fps=169 q=-0.0 size=N/A time=00:00:11.63 bitrate=N/A speed=5.63x elapsed=0:00:02.06    frame=  436 fps=169 q=-0.0 size=N/A time=00:00:14.50 bitrate=N/A speed=5.63x elapsed=0:00:02.57    frame=  521 fps=169 q=-0.0 size=N/A time=00:00:17.36 bitrate=N/A speed=5.62x elapsed=0:00:03.08    frame=  609 fps=169 q=-0.0 size=N/A time=00:00:20.30 bitrate=N/A speed=5.62x elapsed=0:00:03.61    frame=  695 fps=169 q=-0.0 size=N/A time=00:00:23.16 bitrate=N/A speed=5.62x elapsed=0:00:04.11    frame=  786 fps=169 q=-0.0 size=N/A time=00:00:26.20 bitrate=N/A speed=5.64x elapsed=0:00:04.64    frame=  877 fps=170 q=-0.0 size=N/A time=00:00:29.23 bitrate=N/A speed=5.67x elapsed=0:00:05.15    [out#0/null @ 000002b7779d8040] video:373KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=  900 fps=170 q=-0.0 Lsize=N/A time=00:00:30.00 bitrate=N/A speed=5.68x elapsed=0:00:05.28    

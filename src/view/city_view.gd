@@ -21,7 +21,7 @@ var _cut: Array = []
 # shell: transparent MultiMeshes produce unstable depth sorting and black overlaps.
 var _collecting_building_materials := false
 var _active_building_material_map: Dictionary = {}
-var _active_building_materials: Array[StandardMaterial3D] = []
+var _active_building_materials: Array[Material] = []
 var _fx_timer := 0.0
 var _fx_clock := 0.0
 ## Boxes and cylinders are collected here and flushed into one MultiMesh per material:
@@ -37,6 +37,60 @@ const MODELS_JSON := "res://data/models.json"
 var _models: Dictionary = {}
 var _traffic_lanes: Array[Dictionary] = []
 var _traffic_crossing := Vector2.ZERO
+
+
+## Opaque screen-space dithering for the Compatibility renderer. Unlike alpha blending,
+## discarded fragments keep normal depth testing/writes, so MultiMesh shell batches do
+## not need transparent sorting. The same pixel pattern is used by the outline pass.
+const BUILDING_DITHER_SHADER := """
+shader_type spatial;
+render_mode depth_draw_opaque, cull_back;
+
+uniform vec4 u_albedo_color : source_color = vec4(1.0);
+uniform sampler2D u_albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool u_use_texture = false;
+uniform float u_roughness = 0.9;
+uniform float u_metallic = 0.0;
+uniform float u_specular = 0.15;
+uniform float u_fade_alpha : hint_range(0.0, 1.0) = 1.0;
+
+void fragment() {
+    // Interleaved-gradient noise: stable per pixel, inexpensive, and supported by GL Compatibility.
+    float threshold = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+    if (threshold > u_fade_alpha) {
+        discard;
+    }
+    vec4 texel = vec4(1.0);
+    if (u_use_texture) {
+        texel = texture(u_albedo_texture, UV);
+    }
+    ALBEDO = u_albedo_color.rgb * texel.rgb;
+    ROUGHNESS = u_roughness;
+    METALLIC = u_metallic;
+    SPECULAR = u_specular;
+}
+"""
+
+const BUILDING_OUTLINE_DITHER_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_opaque;
+
+uniform vec4 u_outline_color : source_color = vec4(0.07, 0.08, 0.09, 1.0);
+uniform float u_grow_amount = 0.02;
+uniform float u_fade_alpha : hint_range(0.0, 1.0) = 1.0;
+
+void vertex() {
+    VERTEX += NORMAL * u_grow_amount;
+}
+
+void fragment() {
+    float threshold = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+    if (threshold > u_fade_alpha) {
+        discard;
+    }
+    ALBEDO = u_outline_color.rgb;
+}
+"""
 
 
 ## data/models.json is optional: no file, no entry or no .glb all fall back to procedural.
@@ -113,8 +167,12 @@ func _rebuild_surface_textures() -> void:
 	for kind in ["asphalt", "concrete", "grass", "plaster", "roof", "wood"]:
 		_surface_textures[kind] = SurfaceTextures.make(kind, texture_size)
 	for entry in _surface_materials:
-		var material: StandardMaterial3D = entry["material"]
-		material.albedo_texture = _surface_textures[str(entry["kind"])]
+		var material: Material = entry["material"]
+		var texture: Texture2D = _surface_textures[str(entry["kind"])]
+		if material is StandardMaterial3D:
+			(material as StandardMaterial3D).albedo_texture = texture
+		elif material is ShaderMaterial:
+			(material as ShaderMaterial).set_shader_parameter("u_albedo_texture", texture)
 	_apply_texture_filter()
 
 
@@ -130,7 +188,9 @@ func _apply_texture_filter() -> void:
 		elif lighting.quality == CityLighting.QUALITY_MEDIUM:
 			filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for entry in _surface_materials:
-		(entry["material"] as StandardMaterial3D).texture_filter = filter
+		var material: Material = entry["material"]
+		if material is StandardMaterial3D:
+			(material as StandardMaterial3D).texture_filter = filter
 
 
 func _surface_mat(hex: String, texture_kind: String, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
@@ -378,13 +438,11 @@ func _push(mat: Material, xf: Transform3D, mesh: Mesh = null) -> void:
 		var source_id := mat.get_instance_id()
 		if not _active_building_material_map.has(source_id):
 			var isolated := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-			# Give the inverted-hull outline a per-building material as well; otherwise
-			# its opaque pass remains visible after the wall itself starts fading.
+			# Keep a per-building copy of both the surface and outline source materials.
+			# _flush_batch converts them to opaque dither ShaderMaterials for GL Compatibility.
 			if isolated.next_pass is StandardMaterial3D:
 				isolated.next_pass = (isolated.next_pass as StandardMaterial3D).duplicate()
-				_active_building_materials.append(isolated.next_pass as StandardMaterial3D)
 			_active_building_material_map[source_id] = isolated
-			_active_building_materials.append(isolated)
 			# Keep quality-profile texture swaps in sync with these isolated copies.
 			var texture_kind := ""
 			for surface_entry in _surface_materials:
@@ -401,6 +459,37 @@ func _push(mat: Material, xf: Transform3D, mesh: Mesh = null) -> void:
 	if mesh != null and d["mesh"] == null:
 		d["mesh"] = mesh
 	(d["xf"] as Array).append(xf)
+
+
+## Convert a per-building StandardMaterial (and its outline pass) into opaque dither
+## shaders. They never enter the transparent pipeline, avoiding MultiMesh alpha sorting.
+func _make_building_dither_material(source: StandardMaterial3D) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = BUILDING_DITHER_SHADER
+	result.shader = shader
+	result.set_shader_parameter("u_albedo_color", source.albedo_color)
+	result.set_shader_parameter("u_use_texture", source.albedo_texture != null)
+	if source.albedo_texture != null:
+		result.set_shader_parameter("u_albedo_texture", source.albedo_texture)
+	result.set_shader_parameter("u_roughness", source.roughness)
+	result.set_shader_parameter("u_metallic", source.metallic)
+	result.set_shader_parameter("u_specular", source.metallic_specular)
+	result.set_shader_parameter("u_fade_alpha", 1.0)
+	_active_building_materials.append(result)
+
+	var outline_source := source.next_pass as StandardMaterial3D
+	if outline_source != null:
+		var outline := ShaderMaterial.new()
+		var outline_shader := Shader.new()
+		outline_shader.code = BUILDING_OUTLINE_DITHER_SHADER
+		outline.shader = outline_shader
+		outline.set_shader_parameter("u_outline_color", outline_source.albedo_color)
+		outline.set_shader_parameter("u_grow_amount", outline_source.grow_amount if outline_source.grow else 0.0)
+		outline.set_shader_parameter("u_fade_alpha", 1.0)
+		result.next_pass = outline
+		_active_building_materials.append(outline)
+	return result
 
 
 ## One MultiMeshInstance3D per material instead of one MeshInstance3D per box.
@@ -420,7 +509,10 @@ func _flush_batch(parent: Node3D) -> void:
 			mm.set_instance_transform(i, xf[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = d["mat"]
+		var render_material: Material = d["mat"]
+		if _collecting_building_materials and render_material is StandardMaterial3D:
+			render_material = _make_building_dither_material(render_material as StandardMaterial3D)
+		mmi.material_override = render_material
 		parent.add_child(mmi)
 	_batch.clear()
 
@@ -958,7 +1050,7 @@ const REVEAL_SET_DIST := 34.0
 ## alpha fade leaves a x-ray slab that reads as a glitch when five buildings are half seen, and the
 ## visibility switch is the only thing that actually shows the room (measured: 32% of the frame was
 ## still roof at 8 m with alpha 0.08).
-const HARD_OPEN_DIST := 34.0
+const HARD_OPEN_DIST := 0.0
 
 # Keep the selected building stable when the camera's centre ray crosses a lot edge.
 var _stable_reveal_bid := -1
@@ -1033,6 +1125,17 @@ func is_open(bid: int) -> bool:
 	return bid >= 0 and (bid == _hard_open_bid or _open_ids.has(bid))
 
 
+## A building can reveal its interior gradually without switching its shell off.
+## Actors use this state to remain inside while the shell is transparent.
+func is_revealed(bid: int) -> bool:
+	if is_open(bid):
+		return true
+	for item in _cut:
+		if int(item.get("building_id", -1)) == bid:
+			return float(item.get("alpha", 1.0)) < 0.98
+	return false
+
+
 ## What the shell of one building is REALLY doing, read from its nodes and materials rather than from the
 ## cutaway's bookkeeping: {nodes, hidden (not visible in the tree), mat_alpha_min, transparency of the first material}.
 func shell_state(bid: int) -> Dictionary:
@@ -1046,11 +1149,11 @@ func shell_state(bid: int) -> Dictionary:
 				if not (node as Node3D).is_visible_in_tree():
 					out["hidden"] = int(out["hidden"]) + 1
 		for m in item.get("mats", []):
-			var mat := m as StandardMaterial3D
-			if mat != null:
-				out["mat_alpha_min"] = minf(float(out["mat_alpha_min"]), mat.albedo_color.a)
+			if m is ShaderMaterial:
+				var fade := float((m as ShaderMaterial).get_shader_parameter("u_fade_alpha"))
+				out["mat_alpha_min"] = minf(float(out["mat_alpha_min"]), fade)
 				if int(out["transparency"]) < 0:
-					out["transparency"] = int(mat.transparency)
+					out["transparency"] = -2 # opaque dither/discard, not alpha blending
 	return out
 
 
@@ -1132,25 +1235,18 @@ func _fade_for(dist: float) -> float:
 	return lerpf(FADE_MIN, 1.0, clampf((dist - FADE_NEAR) / (FADE_FAR - FADE_NEAR), 0.0, 1.0))
 
 
-## Sets how see-through one shell is. Alpha hash needs no depth sorting; shadows are switched off as
-## soon as the shell thins, otherwise the roof keeps the room dark (measured: 6 black frames of 12).
+## Sets how see-through one shell is using opaque per-pixel discard; no alpha blending or sorting.
+## Shadows are disabled as soon as the shell thins so the roof does not keep the room dark.
 func _set_shell_alpha(item: Dictionary, a: float) -> void:
-	var dithered := a < 0.999
 	var mats: Array = item.get("mats", [])
 	if mats.is_empty():
 		for node in item.get("shell", []):
 			if is_instance_valid(node):
 				(node as Node3D).visible = a > 0.5
 		return
-	for m in mats:
-		var mat := m as StandardMaterial3D
-		if mat == null:
-			continue
-		# Use real alpha blending for a readable cutaway (rather than a stippled/dithered shell).
-		# Transparent shell batches must not write depth, otherwise they still occlude the room.
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if dithered else BaseMaterial3D.TRANSPARENCY_DISABLED
-		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED if dithered else BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
-		mat.albedo_color.a = a
+	for material in mats:
+		if material is ShaderMaterial:
+			(material as ShaderMaterial).set_shader_parameter("u_fade_alpha", clampf(a, 0.0, 1.0))
 	for node in item.get("shell", []):
 		if is_instance_valid(node):
 			var geo := node as GeometryInstance3D
@@ -1244,8 +1340,7 @@ func _update_cutaway(delta: float) -> void:
 		break
 	# The whole visible neighbourhood opens, not just the building under the centre of the screen: a shot
 	# at 26 m frames five or six houses and the activity can be in any of them. Shells inside
-	# HARD_OPEN_DIST are switched off outright, because the alpha fade alone still drew the roof
-	# (measured: 32% of the frame was roof at 8 m with alpha reported as 0.08).
+	# Close-range shells remain dithered rather than being switched off abruptly.
 	var revealed := _reveal_set(cam)
 	if reveal_bid >= 0:
 		revealed[reveal_bid] = true

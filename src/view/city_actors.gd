@@ -1249,9 +1249,9 @@ func update_citizens(a: float) -> void:
 	for approaching in world.citizen_list:
 		if not approaching.alive:
 			continue
-		# A citizen the camera cannot show inside is drawn at the doorway, so it joins the same arc;
-		# without that, everyone sleeping in one house collapses onto the single door tile.
-		if not approaching.inside and str(approaching.act.get("phase", "")) != "travel":
+		# Only citizens physically travelling to a venue belong in the exterior entrance queue.
+		# Occupants must never be staged outside merely because the camera is zoomed out.
+		if approaching.inside or str(approaching.act.get("phase", "")) != "travel":
 			continue
 		var approach_bid := int(approaching.act.get("building", -1))
 		var approach_building: Building = world.buildings.get(approach_bid)
@@ -1268,22 +1268,26 @@ func update_citizens(a: float) -> void:
 	var knocked: Dictionary = {}
 	var brawl: Dictionary = {}
 	var look_at: Dictionary = {}
+	var no_target: Dictionary = {}     # criminals with nobody to do it to on screen: no grab at thin air
 	for c0 in world.citizen_list:
-		if not c0.alive or c0.inside:
+		if not c0.alive:
 			continue
 		var kind0 := _criminal_act(c0)
 		if not (kind0 in ["pickpocket", "steal", "fight", "murder"]):
 			continue
-		var victim: Citizen = null
-		var best_d := 4.5
-		for o in world.citizen_list:
-			if o == c0 or not o.alive or o.inside:
-				continue
-			var dd := Vector2(o.pos).distance_to(Vector2(c0.pos))
-			if dd < best_d:
-				best_d = dd
-				victim = o
-		if victim != null:
+		# Same pick the sim makes (Activities._nearby_partner, radius 6.0), so the person on screen is the
+		# one the log names. A victim who is indoors cannot be shown outside, so that grab has no target.
+		var victim: Citizen = Activities._nearby_partner(c0, world, int(c0.act.get("building", -1)))
+		if c0.inside:
+			# indoors the station layout already seats both; only a thief with nobody there is flagged
+			if victim == null:
+				no_target[c0.id] = true
+			continue
+		if victim != null and (victim.inside or not victim.alive):
+			victim = null
+		if victim == null:
+			no_target[c0.id] = true
+		else:
 			# the thief leans in on screen, so the grab has somebody to happen to
 			var gap := Vector2(victim.pos) - Vector2(c0.pos)
 			if gap.length() > 0.05:
@@ -1316,18 +1320,29 @@ func update_citizens(a: float) -> void:
 			var approach_offset: Vector2 = approach_offsets[c.id]
 			ground_pos.x += approach_offset.x
 			ground_pos.z += approach_offset.y
-		# The room is only drawn when its shell is actually open. `inside` means "at the venue" for the
-		# simulation, but with the roof closed the actor would be drawn inside a solid building - the
-		# half-in/half-out look on screen - so there they stand at the doorway instead, with no bubble.
+		# Indoor citizens stay at their real interior stations whenever the shell is
+		# transparent or cut away. When it is opaque, hide them instead of teleporting
+		# them to the doorway (which made sleeping crowds spill into the street on zoom-out).
 		var opened_bid: int = -1 if view == null else int(c.act.get("building", -1))
-		var interior_visible: bool = c.inside and opened_bid >= 0 and view != null and view.is_open(opened_bid)
-		var indoor_bid := int(c.act.get("building", -1)) if interior_visible else -1
+		var interior_visible: bool = c.inside and opened_bid >= 0 and view != null and view.is_revealed(opened_bid)
+		var indoor_bid := int(c.act.get("building", -1)) if c.inside and opened_bid >= 0 else -1
 		var previous_indoor_bid := int(n.get_meta("render_inside_building", -1))
-		if not interior_visible or previous_indoor_bid != indoor_bid:
-			n.position = ground_pos
-		if moving and (dx != 0.0 or dz != 0.0):
-			n.rotation.y=atan2(dx,dz)
 		var ip := Vector3.INF
+		if c.inside and not interior_visible:
+			# Keep the hidden actor parked at its assigned interior station. When the shell
+			# fades in, the citizen is already in bed/at the desk instead of walking in from the door.
+			if _stn.has(c.id):
+				var hidden_stn: Dictionary = _stn[c.id]
+				n.position = hidden_stn["pos"] as Vector3
+				n.rotation.y = float(hidden_stn["yaw"])
+			else:
+				n.position = _interior_pos(c)
+			n.set_meta("render_inside_building", indoor_bid)
+		else:
+			if not interior_visible or previous_indoor_bid != indoor_bid:
+				n.position = ground_pos
+			if moving and (dx != 0.0 or dz != 0.0):
+				n.rotation.y=atan2(dx,dz)
 		if interior_visible and _stn.has(c.id):
 			var stn: Dictionary = _stn[c.id]
 			# Preserve the actor's previous rendered position on entry, then walk
@@ -1338,7 +1353,7 @@ func update_citizens(a: float) -> void:
 		elif interior_visible:
 			n.set_meta("render_inside_building", indoor_bid)
 			ip = _interior_pos(c)
-		else:
+		elif not c.inside:
 			n.set_meta("render_inside_building", -1)
 		if ip != Vector3.INF:
 			n.position = ip
@@ -1382,6 +1397,8 @@ func update_citizens(a: float) -> void:
 				pose = "fall"
 			elif brawl.has(c.id):
 				pose = "fight"
+			elif no_target.has(c.id) and pose in ["sneak_grab", "fight", "crouch_light"]:
+				pose = "idle"
 			elif c.inside and _stn.has(c.id):
 				var sp := str((_stn[c.id] as Dictionary)["pose"])
 				if sp == "sleep":
@@ -1413,13 +1430,13 @@ func update_citizens(a: float) -> void:
 		var fk := str(c.act.get("type", "")) + ":" + str(c.act.get("aid", "")) + ":" + str(c.act.get("phase", ""))
 		if fk != str(_fx_state.get(c.id, "")):
 			_fx_state[c.id] = fk
-			if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do":
+			if str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do" and not no_target.has(c.id):
 				_fx_burst(c, str(Activities.get_def(str(c.act.get("aid", ""))).get("fx", "")))
 		if knocked.has(c.id) and not _knock_prev.has(c.id):
 			_fx_burst(c, "star")
 		elif _knock_prev.has(c.id) and not knocked.has(c.id) and n.has_meta("fx"):
 			(n.get_meta("fx") as CPUParticles3D).emitting = false
-		n.visible = true
+		n.visible = not c.inside or interior_visible
 	_knock_prev = knocked
 
 func _cylp(parent: Node3D, r_top: float, r_bot: float, height: float, mat: Material) -> MeshInstance3D:

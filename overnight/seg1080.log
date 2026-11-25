@@ -1,0 +1,27 @@
+=== life: day=1 hour=8 speed=2 45s
+exit=0 skip to day=1 clock=08:00 (120 ticks)
+=== layoff: day=4 hour=6 speed=1 30s
+exit=0 skip to day=4 clock=06:00 (4320 ticks)
+=== arrest1: day=5 hour=6 speed=1 30s
+exit=0 skip to day=5 clock=06:00 (5760 ticks)
+=== sentence: day=5 hour=5 speed=1 25s
+exit=0 skip to day=5 clock=05:00 (7140 ticks)
+=== arrest2: day=14 hour=7 speed=1 30s
+exit=0 skip to day=14 clock=07:00 (18780 ticks)
+=== verdict: day=14 hour=5 speed=1 25s
+exit=0 skip to day=14 clock=05:00 (20100 ticks)
+=== files
+-rw-r--r-- 1 Ahoura 197121       272 Nov 23 12:01 C:/Users/Ahoura/Desktop/a/autonomous_city/out/seg_arrest1.highlights.md
+-rw-r--r-- 1 Ahoura 197121       391 Nov 23 12:11 C:/Users/Ahoura/Desktop/a/autonomous_city/out/seg_arrest2.highlights.md
+-rw-r--r-- 1 Ahoura 197121       196 Nov 21 23:54 C:/Users/Ahoura/Desktop/a/autonomous_city/out/seg_erdict.highlights.md
+-rw-r--r-- 1 Ahoura 197121       396 Nov 23 12:05 C:/Users/Ahoura/Desktop/a/autonomous_city/out/seg_sentence.highlights.md
+-rw-r--r-- 1 Ahoura 197121       339 Nov 23 12:18 C:/Users/Ahoura/Desktop/a/autonomous_city/out/seg_verdict.highlights.md
+-rw-r--r-- 1 Ahoura 197121 162325482 Nov 23 12:01 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_arrest1.avi
+-rw-r--r-- 1 Ahoura 197121 145133922 Nov 23 12:11 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_arrest2.avi
+-rw-r--r-- 1 Ahoura 197121  63029512 Nov 21 21:57 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_day5_0600.avi
+-rw-r--r-- 1 Ahoura 197121  48742858 Nov 21 23:54 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_erdict.avi
+-rw-r--r-- 1 Ahoura 197121 157410710 Nov 23 11:57 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_layoff.avi
+-rw-r--r-- 1 Ahoura 197121 221816670 Nov 23 11:53 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_life.avi
+-rw-r--r-- 1 Ahoura 197121 122790968 Nov 23 12:05 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_sentence.avi
+-rw-r--r-- 1 Ahoura 197121 105367918 Nov 23 12:18 C:/Users/Ahoura/Desktop/a/autonomous_city/recordings/seg_verdict.avi
+=== done

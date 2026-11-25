@@ -1,0 +1,16 @@
+[aist#0:1/pcm_s32le @ 0000021fcf272d40] Guessed Channel Layout: stereo
+Input #0, avi, from 'recordings\r720\seg_verdict.avi':
+  Duration: 00:00:25.00, start: 0.000000, bitrate: 20919 kb/s
+  Stream #0:0: Video: mjpeg (Baseline) (MJPG / 0x47504A4D), yuvj420p(pc, bt470bg/unknown/unknown), 1280x720 [SAR 1:1 DAR 16:9], 17859 kb/s, 30 fps, 30 tbr, 30 tbn
+  Stream #0:1: Audio: pcm_s32le ([1][0][0][0] / 0x0001), 48000 Hz, stereo, s32, 3072 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (mjpeg (native) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Video: wrapped_avframe, yuvj420p(pc, bt470bg/unknown/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn
+    Metadata:
+      encoder         : Lavc63.1.101 wrapped_avframe
+frame=   91 fps=0.0 q=-0.0 size=N/A time=00:00:03.03 bitrate=N/A speed=5.92x elapsed=0:00:00.51    frame=  182 fps=178 q=-0.0 size=N/A time=00:00:06.06 bitrate=N/A speed=5.92x elapsed=0:00:01.02    frame=  289 fps=188 q=-0.0 size=N/A time=00:00:09.63 bitrate=N/A speed=6.28x elapsed=0:00:01.53    frame=  404 fps=196 q=-0.0 size=N/A time=00:00:13.46 bitrate=N/A speed=6.53x elapsed=0:00:02.06    frame=  499 fps=194 q=-0.0 size=N/A time=00:00:16.63 bitrate=N/A speed=6.47x elapsed=0:00:02.57    frame=  589 fps=190 q=-0.0 size=N/A time=00:00:19.63 bitrate=N/A speed=6.35x elapsed=0:00:03.09    frame=  674 fps=187 q=-0.0 size=N/A time=00:00:22.46 bitrate=N/A speed=6.23x elapsed=0:00:03.60    [out#0/null @ 0000021fcf257240] video:311KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=  750 fps=184 q=-0.0 Lsize=N/A time=00:00:25.00 bitrate=N/A speed=6.14x elapsed=0:00:04.06    
