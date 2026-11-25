@@ -1280,14 +1280,16 @@ func update_citizens(a: float) -> void:
 		# one the log names. A victim who is indoors cannot be shown outside, so that grab has no target.
 		var victim: Citizen = Activities._nearby_partner(c0, world, int(c0.act.get("building", -1)))
 		if c0.inside:
-			# indoors the station layout already seats both; only a thief with nobody there is flagged
-			if victim == null:
+			# indoors the station layout already seats both; only a thief with nobody there is flagged.
+			# A shop theft ("steal") takes goods, not a person, so it never needs a victim to be shown.
+			if victim == null and kind0 != "steal":
 				no_target[c0.id] = true
 			continue
 		if victim != null and (victim.inside or not victim.alive):
 			victim = null
 		if victim == null:
-			no_target[c0.id] = true
+			if kind0 != "steal":
+				no_target[c0.id] = true
 		else:
 			# the thief leans in on screen, so the grab has somebody to happen to
 			var gap := Vector2(victim.pos) - Vector2(c0.pos)
