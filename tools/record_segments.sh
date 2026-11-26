@@ -19,7 +19,7 @@ life 1 8 2 45
 layoff 4 5 1 30
 arrest1 5 7 1 30
 arrest2 6 9 1 30
-sentence 7 5 1 30
+sentence 7 6 1 35
 verdict 13 5 1 30
 "
 
