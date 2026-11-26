@@ -16,7 +16,7 @@ const PAIR_AIDS := ["date", "confess_love", "kiss"]
 const PAIR_DATES_AT_TABLE := true     # seat a paired date at the two sides of one table; false keeps the old stand slots
 ## Poses that own the lateral channels (whole-rig roll, sideways and forward shift, leg spread, arm abduction).
 ## _pose() eases those channels home for every other pose so nothing leaks from one pose into the next.
-const LATERAL_POSES := ["walk", "eat", "work", "sit", "sneak_grab", "lean_love", "kiss"]
+const LATERAL_POSES := ["walk", "eat", "work", "sit", "sneak_grab", "pickpocket_react", "lean_love", "kiss"]
 
 ## Procedural character skeleton. Limb pivots sit at the joint so rotation.x swings the limb.
 class Rig extends Node3D:
@@ -39,6 +39,8 @@ class Rig extends Node3D:
 	var blink_at := 0.0        # when the next blink starts
 	var blink_until := 0.0     # how long the eyes stay shut
 	var gap := -1.0            # distance to the date/kiss partner this frame (m); -1 when there is none
+	var reaction_age := 0.0    # seconds since a pickpocket victim first flinched (view only)
+	var action_age := -1.0      # seconds since a view-only pickpocket sequence began
 
 var view: CityView
 var world: World
@@ -52,6 +54,9 @@ var _rigs: Dictionary = {}
 var _fx_state: Dictionary = {}
 var _time := 0.0
 var _knock_prev: Dictionary = {}
+var _pickpocket_react_since: Dictionary = {} # victim id -> view time when the flinch began
+var _pickpocket_stage_since: Dictionary = {} # thief id -> view time when the staged sequence began
+var _pickpocket_stage_victim: Dictionary = {} # thief id -> paired victim id for this view-only sequence
 var _stn: Dictionary = {}          # citizen id -> {pos, yaw, pose}: where they stand inside a building right now
 var _mates: Dictionary = {}        # citizen id -> id of the date/kiss partner the view paired them with
 var _bubble_tex: Dictionary = {}
@@ -589,7 +594,7 @@ func _activity_status(c: Citizen) -> Array:
 ## rendered_pose(); any other name silently renders as `idle` and the activity loses its look, which
 ## is exactly what tests/test_poses.gd guards against.
 const POSES := ["walk", "eat", "work", "talk", "sit", "fight", "exercise", "fall", "sleep", "idle",
-	"sneak_grab", "offer", "lean_love", "kiss", "point_argue", "crouch_light", "kneel_cry"]
+	"sneak_grab", "pickpocket_react", "offer", "lean_love", "kiss", "point_argue", "crouch_light", "kneel_cry"]
 
 
 ## Catalogue pose name -> the pose the renderer draws. The catalogue is allowed to be finer-grained
@@ -657,36 +662,23 @@ func _reach(rig: Rig, fallback: float, cap: float) -> float:
 ## (positions are stale there, so the nearest id stands in), within 6 tiles outdoors. View only, deterministic.
 func _pair_mates() -> void:
 	_mates.clear()
-	var pool: Array = []
 	for c in world.citizen_list:
-		if c.alive and str(c.act.get("type", "")) == "activity" and str(c.act.get("phase", "")) == "do" \
-				and str(c.act.get("aid", "")) in PAIR_AIDS:
-			pool.append(c)
-	var pick: Dictionary = {}
-	for a in pool:
-		var best_id := -1
-		var best_d := INF
-		for b in pool:
-			if b.id == a.id or b.inside != a.inside:
-				continue
-			var d := 0.0
-			if a.inside:
-				if int(a.act.get("building", -1)) != int(b.act.get("building", -2)):
-					continue
-				d = absf(float(a.id - b.id))
-			else:
-				d = Vector2(a.pos).distance_to(Vector2(b.pos))
-				if d > 6.0:
-					continue
-			if d < best_d or (d == best_d and b.id < best_id):
-				best_d = d
-				best_id = b.id
-		if best_id >= 0:
-			pick[a.id] = best_id
-	for ka in pick:
-		var kb: int = int(pick[ka])
-		if int(pick.get(kb, -1)) == int(ka):
-			_mates[ka] = kb
+		if not c.alive or str(c.act.get("type", "")) != "activity" or str(c.act.get("phase", "")) != "do":
+			continue
+		var aid := str(c.act.get("aid", ""))
+		if not (aid in PAIR_AIDS):
+			continue
+		# The sim names the partner when it picks the beat and walks both halves to the same venue, so
+		# the view reads that id instead of guessing which two people belong together.
+		var mate: Citizen = world.citizens.get(int(c.act.get("target", -1)))
+		if mate == null or not mate.alive or mate.id == c.id:
+			continue
+		if str(mate.act.get("aid", "")) != aid:
+			continue
+		if _mates.has(c.id):
+			continue
+		_mates[c.id] = mate.id
+		_mates[mate.id] = c.id
 
 ## Distance between this citizen's drawn position and their partner's, or -1 when there is no partner.
 func _mate_gap(id: int, n: Node3D) -> float:
@@ -872,27 +864,49 @@ func _pose(rig: Rig, c: Citizen, pose: String, dt: float) -> void:
 			rig.position.y = lerpf(rig.position.y, 0.24, minf(1.0, dt * 6.0))
 			return
 		"sneak_grab":
-			# Two beats: crouch and scan, then reach down and pull the hand back fast. One slow cycle
-			# per ~2 s so the grab still reads in a 40 px tall figure at the default camera distance.
+			# Scan, reach, hold, and withdraw. The reach has a short plateau so it reads as a deliberate
+			# hand-to-pocket action rather than a continuously waving arm.
 			var scan := sin(_time * 2.2 + float(c.id))
-			var beat := fmod(_time * 0.5 + float(c.id) * 0.37, 1.0)
-			var snatch := 1.0 - absf(beat * 2.0 - 1.0)
-			_ease_x(rig.leg_l, -1.05 - snatch * 0.20, dt)
-			_ease_x(rig.leg_r, -0.95 - snatch * 0.20, dt)
-			_ease_x(rig.arm_l, -1.40 + scan * 0.10, dt)
-			_ease_x(rig.arm_r, -1.25 - snatch * 0.80, dt)
-			_ease_x(rig.torso, 0.45 + snatch * 0.20, dt)
-			rig.position.y = lerpf(rig.position.y, -0.24 - snatch * 0.09, minf(1.0, dt * 7.0))
-			head_roll = scan * 0.24 - snatch * 0.12
-			# Keeps its crouch. Added: a wide stance, a sideways weave while scanning and a hand that sweeps
-			# out to the side on the grab, all of which a front-on camera sees.
+			var beat := fposmod(_time * 0.5 + float(c.id) * 0.37, 1.0)
+			var reach := smoothstep(0.14, 0.36, beat) * (1.0 - smoothstep(0.62, 0.84, beat))
+			# Pickpocket is a one-shot beat, not a loop that may reach after the thief has passed.
+			if rig.action_age >= 0.0 and v == "pickpocket":
+				scan = sin(rig.action_age * 4.0 + float(c.id))
+				reach = smoothstep(1.15, 1.42, rig.action_age) * (1.0 - smoothstep(1.72, 1.98, rig.action_age))
+			_ease_x(rig.leg_l, -1.00 - reach * 0.16, dt)
+			_ease_x(rig.leg_r, -0.92 - reach * 0.16, dt)
+			# Left arm stays close as a screen; the right hand makes the actual reach.
+			_ease_x(rig.arm_l, -0.52 + scan * 0.08, dt)
+			_ease_x(rig.arm_r, -0.82 - reach * 0.88, dt)
+			_ease_x(rig.torso, 0.36 + reach * 0.24, dt)
+			rig.position.y = lerpf(rig.position.y, -0.22 - reach * 0.09, minf(1.0, dt * 7.0))
+			head_roll = scan * 0.22 - reach * 0.10
+			# The whole body closes the gap while the right hand reaches; the stance stays wide and low.
 			var weave := 1.3 if v == "pickpocket" else 1.0
-			shift_x = -0.04 * scan * weave
-			roll = 0.02 * scan - 0.05 * snatch
-			out_l = 0.22
-			out_r = 0.22
-			arm_out_r = 0.18 + 1.05 * snatch
-			arm_out_l = -0.05
+			shift_x = -0.035 * scan * weave
+			fwd = 0.045 + reach * 0.12
+			lean_x = 0.10 + reach * 0.12
+			roll = 0.02 * scan - 0.045 * reach
+			out_l = 0.20
+			out_r = 0.20
+			arm_out_r = 0.18 + 0.92 * reach
+			arm_out_l = -0.12
+		"pickpocket_react":
+			# One sharp recoil that settles into a guarded, upright stance instead of a full knockdown.
+			var recoil := exp(-maxf(0.0, rig.reaction_age) * 2.4)
+			var twitch := sin(_time * 5.0 + float(c.id) * 0.6) * recoil
+			_ease_x(rig.leg_l, 0.08, dt)
+			_ease_x(rig.leg_r, -0.04, dt)
+			_ease_x(rig.arm_l, -0.42 - 0.30 * recoil + twitch * 0.035, dt)
+			_ease_x(rig.arm_r, -0.48 - 0.28 * recoil - twitch * 0.035, dt)
+			_ease_x(rig.torso, -0.05 - 0.18 * recoil, dt)
+			rig.position.y = 0.005 + 0.035 * recoil
+			lean_x = -0.04 - 0.14 * recoil
+			fwd = -0.02 - 0.05 * recoil
+			roll = 0.025 * twitch
+			head_roll = 0.04 + 0.14 * recoil + twitch * 0.025
+			arm_out_l = 0.22 + 0.20 * recoil
+			arm_out_r = 0.20 + 0.20 * recoil
 		"offer":
 			# Both arms straight out at chest height: gift, bribe, a paper being handed over.
 			var bob := sin(_time * 3.4 + float(c.id))
@@ -1238,8 +1252,8 @@ func update_citizens(a: float) -> void:
 	if cam != null:
 		var centre := Vector3(world.map_size.x * 0.5, 0.0, world.map_size.y * 0.5)
 		cam_dist = cam.position.distance_to(centre) - 25.0     # negative = zoomed in
-	# Victims are not stored by the simulation, so infer the staging from proximity:
-	# the nearest bystander of a mugger is knocked down, the nearest one of a brawler fights back.
+	# Victims are not stored by the simulation, so infer the same target from proximity:
+	# pickpocket victims flinch, other theft victims are knocked down, and brawlers fight back.
 	_pair_mates()
 	_assign_stations()
 	# Several citizens can legitimately share a building door as their navigation
@@ -1266,6 +1280,10 @@ func update_citizens(a: float) -> void:
 	for approach_bid in approach_groups:
 		approach_offsets.merge(approach_queue_offsets(approach_groups[approach_bid] as Array), true)
 	var knocked: Dictionary = {}
+	var pickpocket_reacted: Dictionary = {}
+	var pickpocket_stage_age: Dictionary = {}       # thief id -> seconds since this staged beat began
+	var active_pickpocket_stages: Dictionary = {}
+	var turn_away: Dictionary = {}                  # thief id -> victim id, after the grab
 	var brawl: Dictionary = {}
 	var look_at: Dictionary = {}
 	var no_target: Dictionary = {}     # criminals with nobody to do it to on screen: no grab at thin air
@@ -1276,9 +1294,10 @@ func update_citizens(a: float) -> void:
 		var kind0 := _criminal_act(c0)
 		if not (kind0 in ["pickpocket", "steal", "fight", "murder"]):
 			continue
-		# Same pick the sim makes (Activities._nearby_partner, radius 6.0), so the person on screen is the
-		# one the log names. A victim who is indoors cannot be shown outside, so that grab has no target.
-		var victim: Citizen = Activities._nearby_partner(c0, world, int(c0.act.get("building", -1)))
+		# The sim names the person this crime is aimed at: it picked him when the activity was chosen
+		# and the thief walked to him. The view reads that id and never guesses who is nearby.
+		var target_id := int(c0.act.get("target", -1))
+		var victim: Citizen = world.citizens.get(target_id) if target_id >= 0 else null
 		if c0.inside:
 			# indoors the station layout already seats both; only a thief with nobody there is flagged.
 			# A shop theft ("steal") takes goods, not a person, so it never needs a victim to be shown.
@@ -1291,17 +1310,40 @@ func update_citizens(a: float) -> void:
 			if kind0 != "steal":
 				no_target[c0.id] = true
 		else:
-			# the thief leans in on screen, so the grab has somebody to happen to
+			# Keep the old small visual lean-in for other crimes; pickpocket gets a timed pair stage below.
 			var gap := Vector2(victim.pos) - Vector2(c0.pos)
-			if gap.length() > 0.05:
+			if kind0 != "pickpocket" and gap.length() > 0.05:
 				approach_offsets[c0.id] = gap.normalized() * minf(0.5, gap.length() * 0.35)
 			look_at[c0.id] = victim.id
 			look_at[victim.id] = c0.id
 			if kind0 == "fight":
 				brawl[c0.id] = true
 				brawl[victim.id] = true
+			elif kind0 == "pickpocket":
+				# The thief walks to his victim in the sim, so the view stages nothing: it only times the
+				# flinch and the turn-away on the pose window the simulation is really running.
+				if not _pickpocket_stage_since.has(c0.id) or int(_pickpocket_stage_victim.get(c0.id, -1)) != victim.id:
+					_pickpocket_stage_since[c0.id] = _time
+					_pickpocket_stage_victim[c0.id] = victim.id
+				var stage_age := _time - float(_pickpocket_stage_since[c0.id])
+				active_pickpocket_stages[c0.id] = victim.id
+				pickpocket_stage_age[c0.id] = stage_age
+				# The victim reacts only after the hand reaches the pocket, not when the activity starts.
+				if stage_age >= 1.85 and stage_age <= 2.75:
+					pickpocket_reacted[victim.id] = true
+					if not _pickpocket_react_since.has(victim.id):
+						_pickpocket_react_since[victim.id] = _time
+				if stage_age >= 2.3:
+					turn_away[c0.id] = victim.id
 			else:
 				knocked[victim.id] = true
+	for reaction_id in _pickpocket_react_since.keys():
+		if not pickpocket_reacted.has(reaction_id):
+			_pickpocket_react_since.erase(reaction_id)
+	for thief_id in _pickpocket_stage_since.keys():
+		if not active_pickpocket_stages.has(thief_id):
+			_pickpocket_stage_since.erase(thief_id)
+			_pickpocket_stage_victim.erase(thief_id)
 	# Outdoors, partners on a date or a kiss face each other (indoors the table seats decide the facing).
 	for km in _mates:
 		var mc: Citizen = world.citizens.get(int(km))
@@ -1347,7 +1389,7 @@ func update_citizens(a: float) -> void:
 			n.set_meta("render_inside_building", indoor_bid)
 		else:
 			if not interior_visible or previous_indoor_bid != indoor_bid:
-				n.position = ground_pos
+				n.position = ground_pos    # no staged beat any more: the sim placed everybody for real
 			if moving and (dx != 0.0 or dz != 0.0):
 				n.rotation.y=atan2(dx,dz)
 		if interior_visible and _stn.has(c.id):
@@ -1365,6 +1407,12 @@ func update_citizens(a: float) -> void:
 		if ip != Vector3.INF:
 			n.position = ip
 			n.rotation.y = lerp_angle(n.rotation.y, _interior_yaw(c, ip), minf(1.0, dt * 8.0))
+		elif turn_away.has(c.id) and world.citizens.has(int(turn_away[c.id])):
+			var away_from: Citizen = world.citizens[int(turn_away[c.id])]
+			var ax := float(c.pos.x - away_from.pos.x)
+			var az := float(c.pos.y - away_from.pos.y)
+			if ax != 0.0 or az != 0.0:
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(ax, az), minf(1.0, dt * 8.0))
 		elif look_at.has(c.id) and world.citizens.has(int(look_at[c.id])):
 			var lo: Citizen = world.citizens[int(look_at[c.id])]
 			var lx := float(lo.pos.x - c.pos.x)
@@ -1406,10 +1454,21 @@ func update_citizens(a: float) -> void:
 		var rig: Rig = _rigs.get(c.id)
 		if rig != null:
 			var pose := _pose_of(c)
+			rig.action_age = float(pickpocket_stage_age.get(c.id, -1.0))
+			if pickpocket_stage_age.has(c.id):
+				var thief_age: float = float(pickpocket_stage_age[c.id])
+				if thief_age < 0.85 or (thief_age >= 2.3 and thief_age < 3.2):
+					pose = "walk"
+				elif thief_age >= 3.2:
+					pose = "idle"
+				else:
+					pose = "sneak_grab"
 			if knocked.has(c.id):
 				pose = "fall"
 			elif brawl.has(c.id):
 				pose = "fight"
+			elif pickpocket_reacted.has(c.id):
+				pose = "pickpocket_react"
 			elif no_target.has(c.id) and pose in ["sneak_grab", "fight", "crouch_light"]:
 				pose = "idle"
 			elif lone_love.has(c.id) and pose in ["lean_love", "kiss"]:
@@ -1421,11 +1480,13 @@ func update_citizens(a: float) -> void:
 				elif sp != "" and pose in ["idle", "work", "talk"]:
 					pose = sp
 			rig.gap = _mate_gap(c.id, n)
+			rig.reaction_age = maxf(0.0, _time - float(_pickpocket_react_since.get(c.id, _time)))
 			_pose(rig, c, pose, dt)
 			_face(rig, c)
 			if rig.disguise != null:
 				var ca := _criminal_act(c)
-				rig.disguise.visible = ca != "" and ca != "fight"
+				# A pickpocket should blend in; the visible hat/mask disguise made the act read as a cartoon robbery.
+				rig.disguise.visible = ca != "" and ca not in ["fight", "pickpocket"]
 			var wk := Props.kind_for(world, c)
 			if rig.prop_kind != wk and rig.hand != null:
 				if rig.prop != null:
