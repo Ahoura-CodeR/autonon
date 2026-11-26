@@ -147,13 +147,25 @@ func _init() -> void:
 	_check(sw.gov.has("mayor") and sw.citizens.has(int(sw.gov["mayor"])), "a mayor was elected by day 9")
 	var thief: Citizen = sw.citizen_list[0]
 	thief.alive = true
+	thief.age = 30
+	thief.health = 100.0
 	var before := thief.money
 	for i in 30:
 		Society.arrest(sw, thief, "test", 1.0)
-	_check(Society.jailed(thief, sw) and thief.state == "jailed", "arrest jails the culprit")
+		if str(thief.act.get("type", "")) == "attend":
+			break
+	# A sentence is walked, not teleported: the convict is locked up when he really reaches the prison.
+	thief.pos = (sw.first_of_type("prison") as Building).door
+	for i in 10:
+		Actions.tick(thief, sw)
+		if Society.jailed(thief, sw):
+			break                     # the cell asserts itself; another tick would idle him again
+	_check(Society.jailed(thief, sw) and thief.state == "jailed", "arrest jails the culprit once he reaches the prison")
 	var sentence_end := thief.jail_until
 	sw.run_ticks(sentence_end - sw.tick + 2)
-	_check(thief.jail_until != sentence_end and thief.state != "jailed" or Society.jailed(thief, sw) and thief.jail_until > sentence_end, "sentence ends with release (or a fresh arrest)")
+	_check(thief.jail_until != sentence_end and thief.state != "jailed" or Society.jailed(thief, sw) and thief.jail_until > sentence_end,
+		"sentence ends with release (or a fresh arrest) [alive=%s state=%s jail_until=%d end=%d tick=%d]" % [
+			str(thief.alive), thief.state, thief.jail_until, sentence_end, sw.tick])
 
 	var ca: Citizen = sw.citizen_list[3]
 	var cb: Citizen = sw.citizen_list[4]

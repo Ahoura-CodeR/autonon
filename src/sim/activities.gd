@@ -330,6 +330,7 @@ static func pose_of(def: Dictionary) -> String:
 ## Effects that land once, when the activity finishes.
 static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: String) -> void:
 	var pair: Citizen = null        # who this act was really aimed at, for the logged evidence
+	var joined := bool(c.act.get("joined", false))   # the half that was invited to somebody else's beat
 	var cost := float(def.get("money", 0))
 	if cost < 0.0:
 		var paid := minf(c.money, -cost)
@@ -407,20 +408,26 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 	# cafe, gym, shop and restaurant were never picked at all.
 	var mine := "act_" + str(def["id"])
 	c.cool[mine] = maxi(int(c.cool.get(mine, 0)), w.tick + maxi(ACT_COOLDOWN, int(def.get("mins", 30))))
-	if str(def["id"]) == "date" or str(def["id"]) == "confess_love":
+	if not joined and (str(def["id"]) == "date" or str(def["id"]) == "confess_love"):
 		w.count("dates")
-	if cls == "social" or str(def["id"]) == "date":
+	if not joined and (cls == "social" or str(def["id"]) == "date"):
 		var partner := _resolve_target(c, w, bid)
 		if partner != null:
 			pair = partner
 			Social.interact(w, c, partner, "venue")
-	if drama >= 4 or bool(def.get("log", false)):
+	if not joined and (drama >= 4 or bool(def.get("log", false))):
 		var details := {"place": place, "drama": drama}
 		if pair != null:
 			# The evidence an acceptance test can read back: who was on the other side, and how close.
-			details["partner"] = pair.id
-			details["partner_same_place"] = bid >= 0 and int(pair.act.get("building", -2)) == bid
-			details["partner_distance"] = snappedf(Vector2(pair.pos).distance_to(Vector2(c.pos)), 0.1)
+			details["partner"] = pair.name         # a name: this is the one the director and the feed read
+			details["partner_id"] = pair.id        # the id, so two citizens sharing a name never merge
+			if c.act.has("pair_bid"):
+				# Measured when the pair really formed, not when the last of them walks away.
+				details["partner_same_place"] = bid >= 0 and int(c.act["pair_bid"]) == bid
+				details["partner_distance"] = float(c.act["pair_dist"])
+			else:
+				details["partner_same_place"] = bid >= 0 and int(pair.act.get("building", -2)) == bid
+				details["partner_distance"] = snappedf(Vector2(pair.pos).distance_to(Vector2(c.pos)), 0.1)
 		w.log_event("activity_event", c.id, str(def["id"]), reason, details, "warn" if drama >= 6 else "info")
 
 

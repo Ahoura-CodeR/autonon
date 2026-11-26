@@ -13,6 +13,9 @@ const APPROACH_MAX_DIST := 26.0
 ## close is dropped rather than leaving him walking forever.
 const PURSUIT_TICKS := 240
 const CONTACT_ARRIVE_DIST := 1.5
+## A love beat waits this many sim minutes for its partner at the shared venue, then gives up quietly:
+## no event, no log entry, no caption for a date that never happened.
+const WAIT_TICKS := 180
 
 
 static func is_interruptible(c: Citizen) -> bool:
@@ -34,7 +37,7 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 	}
 	# Keys the act must remember: whether it walks to a person, which crime a chase belongs to, and the
 	# sentence an escorted convict carries to the prison.
-	for k in ["contact", "crime", "case_victim", "sentence"]:
+	for k in ["contact", "crime", "case_victim", "sentence", "joined"]:
 		if cand.has(k):
 			c.act[k] = cand[k]
 	if str(cand["type"]) == "activity":
@@ -82,6 +85,8 @@ static func _send_partner(c: Citizen, w: World, cand: Dictionary) -> void:
 		return
 	begin(mate, w, {"type": "activity", "aid": str(c.act.get("aid", "")),
 		"building": int(c.act.get("building", -1)), "target": c.id, "joined": true})
+	if not mate.act.is_empty():
+		mate.act["committed"] = true        # keeps the appointment instead of re-deciding mid-walk
 
 
 static func cancel(c: Citizen, w: World) -> void:
@@ -217,11 +222,40 @@ static func _arrive(c: Citizen, w: World) -> void:
 				return
 			c.act["duration"] = int(adef.get("mins", 30))
 			c.next_decide = w.tick + int(c.act["duration"])
+			if str(c.act.get("aid", "")) in Activities.LOVE:
+				if not _partner_present(c, w):
+					# A love beat waits for its partner instead of running the whole activity alone - that
+					# is what "the partner was never there" looked like on screen.
+					c.act["phase"] = "wait"
+					c.act["waited"] = 0
+					return
+				_pair_snapshot(c, w)
 		_:
 			_fail(c, w, "unknown_action")
 			return
 	c.inside = b != null and b.solid_rect.has_area() and b.type != "farm" \
 		and (ty in ["work", "sleep", "buy_food", "eat_out", "seek_job", "deliver", "attend"] or (ty == "activity" and int(c.act["building"]) >= 0))
+
+
+## The moment a pair really formed, remembered so the log can say who was there and how close instead
+## of measuring whoever is still standing there when the activity ends.
+static func _pair_snapshot(c: Citizen, w: World) -> void:
+	var mate: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+	if mate == null or not mate.alive:
+		return
+	c.act["pair_bid"] = int(mate.act.get("building", -2))
+	c.act["pair_dist"] = snappedf(Vector2(mate.pos).distance_to(Vector2(c.pos)), 0.1)
+
+
+## Is the other half of a pair here yet? Same building during a venue act, or within CONTACT_R outdoors.
+static func _partner_present(c: Citizen, w: World) -> bool:
+	var mate: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+	if mate == null or not mate.alive:
+		return false
+	var bid := int(c.act.get("building", -1))
+	if bid >= 0 and int(mate.act.get("building", -2)) == bid and str(mate.act.get("phase", "")) in ["do", "wait"]:
+		return true
+	return Vector2(mate.pos).distance_to(Vector2(c.pos)) <= Activities.CONTACT_R
 
 
 ## The person a contact act is aimed at, or null when there is none left - in which case the chase is
@@ -312,6 +346,18 @@ static func tick(c: Citizen, w: World) -> void:
 		return
 	var ty := str(c.act["type"])
 	var b: Building = w.buildings.get(int(c.act["building"]))
+	if str(c.act.get("phase", "")) == "wait":
+		c.act["waited"] = int(c.act.get("waited", 0)) + 1
+		if int(c.act["waited"]) % 6 == 0:
+			_send_partner(c, w, {})     # he may have just finished what kept him away
+		if _partner_present(c, w):
+			c.act["phase"] = "do"
+			c.act["elapsed"] = 0
+			c.next_decide = w.tick + int(c.act["duration"])
+			_pair_snapshot(c, w)
+		elif int(c.act["waited"]) >= WAIT_TICKS:
+			_fail(c, w, "partner_no_show")     # nobody came: no beat, no log, no caption
+		return
 	c.act["elapsed"] = int(c.act["elapsed"]) + 1
 	var done := int(c.act["elapsed"]) >= int(c.act["duration"])
 	match ty:

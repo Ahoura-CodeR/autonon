@@ -39,7 +39,7 @@ static func register_crime(w: World, c: Citizen, crime: String, victim: Citizen,
 	if witness:
 		chance += w.drama("arrest_witness_bonus", 0.32)
 	chance = clampf(chance + float(police_present) * 0.04, 0.0, 0.9)
-	w.log_event("justice_event", c.id, "crime_reported", reason, {"crime": crime, "witness": witness, "police": police_present, "arrest_chance": snappedf(chance, 0.01), "victim": victim.id if victim != null else -1}, "info")
+	w.log_event("justice_event", c.id, "crime_reported", reason, {"crime": crime, "witness": witness, "police": police_present, "arrest_chance": snappedf(chance, 0.01), "victim": victim.name if victim != null else ""}, "info")
 	# The dice only decides whether the crime is REPORTED. The arrest itself is a real chase: the
 	# nearest free officer walks to the culprit and cuffs him on arrival (see commit_arrest).
 	if officer == null or w.rng.randf() >= chance:
@@ -47,7 +47,7 @@ static func register_crime(w: World, c: Citizen, crime: String, victim: Citizen,
 	Actions.begin(officer, w, {"type": "pursue", "target": c.id, "crime": crime,
 		"case_victim": victim.id if victim != null else -1})
 	w.log_event("justice_event", officer.id, "dispatched", "pursue_%s" % crime,
-		{"suspect": c.id, "distance": snappedf(best_d, 0.1)}, "info")
+		{"suspect": c.name, "distance": snappedf(best_d, 0.1)}, "info")
 
 
 ## Fires when the dispatched officer really reaches the culprit: the only way into custody.

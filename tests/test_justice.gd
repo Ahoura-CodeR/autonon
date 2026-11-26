@@ -45,6 +45,10 @@ func _init() -> void:
 	_check(court != null, "court exists")
 
 	# 1) a report alone puts nobody in custody: an officer has to be sent and has to arrive
+	# The dice only decides whether the crime is reported at all; force it, so this test is about the
+	# dispatch and the arrest rather than about a coin flip.
+	w.cfg["drama"]["arrest_base_chance"] = 1.0
+	w.rng.seed = 7
 	var officer: Citizen = null
 	for attempt in 40:
 		Society.register_crime(w, suspect, "scam", victim, "test_witness_case")

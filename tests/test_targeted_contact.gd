@@ -51,7 +51,7 @@ func _init() -> void:
 		var details: Dictionary = e.get("details", {})
 		if action in CRIME_ACTS:
 			crimes += 1
-			if int(details.get("partner", -1)) < 0:
+			if int(details.get("partner_id", -1)) < 0:
 				victimless += 1
 			var reachable := bool(details.get("partner_same_place", false)) or float(details.get("partner_distance", 99.0)) <= 6.0
 			if not reachable:
@@ -65,7 +65,7 @@ func _init() -> void:
 		elif action in LOVE_ACTS:
 			beats += 1
 			var together := bool(details.get("partner_same_place", false)) or float(details.get("partner_distance", 99.0)) <= 6.0
-			if int(details.get("partner", -1)) < 0 or not together:
+			if int(details.get("partner_id", -1)) < 0 or not together:
 				lonely += 1
 		elif action == "contact_aborted":
 			aborted += 1

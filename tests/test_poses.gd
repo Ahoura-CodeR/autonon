@@ -48,5 +48,8 @@ func _init() -> void:
 			"%s still reads as %s" % [aid, want[aid]])
 
 	check(seen.has("sneak_grab") and seen.has("kneel_cry"), "the new poses are actually reached by the catalogue")
+	check(CityActors3D.POSES.has("pickpocket_react"), "pickpocket victim reaction is a registered rig pose")
+	check(CityActors3D.rendered_pose("pickpocket_react") == "pickpocket_react",
+		"pickpocket victim reaction does not fall back to idle")
 	print("== %d checks, %d failed ==" % [checks, failures])
 	quit(1 if failures > 0 else 0)
