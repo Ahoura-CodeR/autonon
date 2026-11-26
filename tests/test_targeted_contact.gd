@@ -42,6 +42,7 @@ func _init() -> void:
 	var worst_arrest := 0.0
 	var beats := 0
 	var lonely := 0
+	var first_lonely: Dictionary = {}
 	var aborted := 0
 	var dispatched := 0
 	var abort_reasons := {}
@@ -67,6 +68,8 @@ func _init() -> void:
 			var together := bool(details.get("partner_same_place", false)) or float(details.get("partner_distance", 99.0)) <= 6.0
 			if int(details.get("partner_id", -1)) < 0 or not together:
 				lonely += 1
+				if first_lonely.is_empty():
+					first_lonely = details
 		elif action == "contact_aborted":
 			aborted += 1
 			var key := "%s/%s" % [str(details.get("aid", "?")), str(e.get("reason", "?"))]
@@ -77,7 +80,7 @@ func _init() -> void:
 	_check(victimless == 0, "every logged crime names its victim (%d crimes, %d without)" % [crimes, victimless])
 	_check(unreachable == 0, "every crime victim is within reach in the log (%d crimes, %d out of reach)" % [crimes, unreachable])
 	_check(far_arrests == 0, "every arrest is within arm's reach (%d arrests, worst %.1f m)" % [arrests, worst_arrest])
-	_check(beats > 0 and lonely == 0, "every love beat has its partner there (%d beats, %d alone)" % [beats, lonely])
+	_check(beats > 0 and lonely == 0, "every love beat has its partner there (%d beats, %d alone; first offender %s)" % [beats, lonely, str(first_lonely)])
 	print("== seed %d, %d days: crimes %d, officer dispatched %d, arrests %d, love beats %d, chases aborted %d, failures %d ==" % [
 		seed_value, days, crimes, dispatched, arrests, beats, aborted, failures])
 	var keys := abort_reasons.keys()

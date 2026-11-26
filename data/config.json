@@ -2,7 +2,7 @@
   "drama": {
     "max_daily_crimes": 2,
     "max_daily_deaths": 1,
-    "arrest_base_chance": 0.05,
+    "arrest_base_chance": 0.04,
     "arrest_witness_bonus": 0.05,
     "murder_mortality": 0.12,
     "arson_loss": 0.04,

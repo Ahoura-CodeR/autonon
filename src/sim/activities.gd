@@ -331,6 +331,12 @@ static func pose_of(def: Dictionary) -> String:
 static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: String) -> void:
 	var pair: Citizen = null        # who this act was really aimed at, for the logged evidence
 	var joined := bool(c.act.get("joined", false))   # the half that was invited to somebody else's beat
+	if int(c.act.get("target", -1)) >= 0:
+		# Whatever the class: an act that carries a target logs who it was aimed at. A kiss or a
+		# confession whose partner was never written into the log read as a beat with nobody there.
+		var aimed: Citizen = w.citizens.get(int(c.act["target"]))
+		if aimed != null and aimed.alive:
+			pair = aimed
 	var cost := float(def.get("money", 0))
 	if cost < 0.0:
 		var paid := minf(c.money, -cost)

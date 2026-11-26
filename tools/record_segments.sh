@@ -17,10 +17,10 @@ mkdir -p "$FRAMES_DIR" "$PROJ/recordings" "$PROJ/out"
 SEGMENTS="
 life 1 8 2 45
 layoff 4 5 1 30
-arrest1 16 7 1 30
-arrest2 16 8 1 30
-sentence 17 5 1 25
-verdict 17 6 1 25
+arrest1 5 7 1 30
+arrest2 6 9 1 30
+sentence 7 5 1 30
+verdict 13 5 1 30
 "
 
 run_one() {

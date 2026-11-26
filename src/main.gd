@@ -69,6 +69,7 @@ func _ready() -> void:
 	if _args.has("camera"):
 		print("camera mode: ", camera.set_mode(int(_args["camera"])))
 		_update_follow()
+	_follow_by_name(str(_args.get("follow", "")))
 	if _args.has("speed"):
 		set_speed(int(_args["speed"]))
 	if int(_args.get("hideui", "0")) == 1:
@@ -494,6 +495,29 @@ func _deselect() -> void:
 	view.actors.selected_building = -1
 	hud.clear_selection()
 	camera.follow_pos_provider = Callable()
+
+
+## --follow=Name: lock the follow camera on one citizen from the first frame (recording only).
+## Does not select the citizen or add a selection marker; it changes only the presentation camera.
+## Without --camera it switches to follow mode itself. An unknown name is reported clearly.
+func _follow_by_name(who: String) -> void:
+	if who.strip_edges() == "":
+		return
+	var wanted := who.strip_edges().to_lower()
+	var fid := -1
+	var found_name := ""
+	for c in world.citizen_list:
+		if String(c.name).strip_edges().to_lower() == wanted:
+			fid = c.id
+			found_name = String(c.name)
+			break
+	if fid < 0:
+		push_warning("--follow: no citizen named '%s'; camera remains in its current mode" % who)
+		return
+	if camera.mode != CameraRig.Mode.FOLLOW:
+		camera.set_mode(CameraRig.Mode.FOLLOW)
+	camera.follow_pos_provider = func(): return view.citizen_position(fid)
+	print("follow: ", found_name, " (id ", fid, ")")
 
 
 func _update_follow() -> void:

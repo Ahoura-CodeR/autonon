@@ -15,7 +15,7 @@ const PURSUIT_TICKS := 240
 const CONTACT_ARRIVE_DIST := 1.5
 ## A love beat waits this many sim minutes for its partner at the shared venue, then gives up quietly:
 ## no event, no log entry, no caption for a date that never happened.
-const WAIT_TICKS := 180
+const WAIT_TICKS := 420
 
 
 static func is_interruptible(c: Citizen) -> bool:
@@ -356,7 +356,10 @@ static func tick(c: Citizen, w: World) -> void:
 			c.next_decide = w.tick + int(c.act["duration"])
 			_pair_snapshot(c, w)
 		elif int(c.act["waited"]) >= WAIT_TICKS:
-			_fail(c, w, "partner_no_show")     # nobody came: no beat, no log, no caption
+			# Nobody came in seven city hours. No beat and no caption - but the miss is on the record.
+			w.log_event("activity_event", c.id, "contact_aborted", "partner_no_show",
+				{"aid": str(c.act.get("aid", ""))}, "info")
+			_fail(c, w, "partner_no_show")
 		return
 	c.act["elapsed"] = int(c.act["elapsed"]) + 1
 	var done := int(c.act["elapsed"]) >= int(c.act["duration"])
