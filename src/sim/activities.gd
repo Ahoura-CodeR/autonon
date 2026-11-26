@@ -9,6 +9,10 @@ const LOVE := ["date", "confess_love", "kiss", "gift", "invite_home"]
 const ACT_COOLDOWN := 240
 ## Utility a venue activity gets for being somewhere other than home.
 const OUTING_BONUS := 0.22
+## How close a person must stand to the venue door (or to the actor, outdoors) to be the one an
+## activity is aimed at. The pick is deterministic - nearest first, lowest id on a tie, never
+## world.rng - so a seed's log only moves when the code really changes.
+const CONTACT_R := 6.0
 
 # Stand-ins for venue types missing from the current world.
 const ALIAS := {
@@ -270,14 +274,27 @@ static func top_candidates(w: World, c: Citizen, limit: int) -> Array:
 		# Love activities name their partner here, so the action carries who it is. Without a target the
 		# partner was only guessed by proximity after the fact and a date was one lonely citizen.
 		var target := -1
+		var chase := false          # true = walk to the person, not to the building
+		var cls := str(def.get("cls", ""))
 		if str(item["aid"]) in LOVE:
 			var mate := partner_of(c, w, 25.0)
-			if mate != null:
-				target = mate.id
+			if mate == null:
+				continue            # a love beat with no partner is not a beat
+			target = mate.id        # both halves walk to the shared venue, so nobody chases anybody
+		elif cls == "crime":
+			var caught: Citizen = _pick_victim(w, c, int(item.get("bid", -1)))
+			if caught == null:
+				continue            # nobody to act on: the beat could not be filmed, so it is not picked
+			target = caught.id
+			chase = int(item.get("bid", -1)) < 0    # an indoor theft stays at the venue
+		elif cls == "social":
+			var buddy: Citizen = _pick_victim(w, c, int(item.get("bid", -1)))
+			if buddy != null:
+				target = buddy.id   # best effort: a chat without a partner still reads as a chat
 		out.append({
 			"type": "activity", "aid": str(item["aid"]),
 			"building": int(item.get("bid", -1)), "score": float(item["score"]),
-			"target": target,
+			"target": target, "contact": chase,
 			"reason": _reason(c, def),
 		})
 	return out
@@ -312,6 +329,7 @@ static func pose_of(def: Dictionary) -> String:
 
 ## Effects that land once, when the activity finishes.
 static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: String) -> void:
+	var pair: Citizen = null        # who this act was really aimed at, for the logged evidence
 	var cost := float(def.get("money", 0))
 	if cost < 0.0:
 		var paid := minf(c.money, -cost)
@@ -337,7 +355,13 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 	if cls == "crime":
 		c.cool["act_" + str(def["id"])] = w.tick + 720
 		var crime_id := str(def["id"])
-		var victim := _nearby_partner(c, w, bid)
+		var victim := _resolve_target(c, w, bid)
+		if victim == null or not _target_there(c, w, victim, bid):
+			# Nobody is there to act on: nothing happened, so nothing is counted, logged or filmed.
+			# (The per-crime cooldown is already set above.)
+			w.log_event("activity_event", c.id, "contact_aborted", "victim_not_there_at_end", {"aid": crime_id}, "info")
+			return
+		pair = victim
 		w.count("crimes")
 		match crime_id:
 			"murder":
@@ -386,12 +410,65 @@ static func complete(c: Citizen, w: World, def: Dictionary, bid: int, reason: St
 	if str(def["id"]) == "date" or str(def["id"]) == "confess_love":
 		w.count("dates")
 	if cls == "social" or str(def["id"]) == "date":
-		var partner := _nearby_partner(c, w, bid)
+		var partner := _resolve_target(c, w, bid)
 		if partner != null:
+			pair = partner
 			Social.interact(w, c, partner, "venue")
 	if drama >= 4 or bool(def.get("log", false)):
-		w.log_event("activity_event", c.id, str(def["id"]), reason,
-			{"place": place, "drama": drama}, "warn" if drama >= 6 else "info")
+		var details := {"place": place, "drama": drama}
+		if pair != null:
+			# The evidence an acceptance test can read back: who was on the other side, and how close.
+			details["partner"] = pair.id
+			details["partner_same_place"] = bid >= 0 and int(pair.act.get("building", -2)) == bid
+			details["partner_distance"] = snappedf(Vector2(pair.pos).distance_to(Vector2(c.pos)), 0.1)
+		w.log_event("activity_event", c.id, str(def["id"]), reason, details, "warn" if drama >= 6 else "info")
+
+
+## The person an activity will act on, chosen when the activity is picked. Deterministic: nearest
+## first, lowest id breaks a tie, and nothing here draws from world.rng.
+## Indoors the victim must be in that same building (a shop theft needs someone in the shop);
+## outdoors anybody within CONTACT_R of the venue door counts.
+static func _pick_victim(w: World, c: Citizen, bid: int) -> Citizen:
+	var indoors := bid >= 0 and w.buildings.has(bid)
+	var anchor := Vector2((w.buildings[bid] as Building).door) if indoors else Vector2(c.pos)
+	var best: Citizen = null
+	var best_d := CONTACT_R
+	for o in w.citizen_list:
+		if o == c or not o.alive:
+			continue
+		if indoors:
+			if not (o.inside and int(o.act.get("building", -2)) == bid):
+				continue
+		elif o.inside:
+			continue
+		var d := Vector2(o.pos).distance_to(anchor)
+		if best != null:
+			if d > best_d:
+				continue
+			if is_equal_approx(d, best_d) and o.id > best.id:
+				continue
+		best_d = d
+		best = o
+	return best
+
+
+## Is the person this act is aimed at still where the act needs him? A theft indoors needs him in the
+## same building, one outdoors needs him within reach - otherwise the beat could not be filmed.
+static func _target_there(c: Citizen, w: World, t: Citizen, bid: int) -> bool:
+	if t == null or not t.alive:
+		return false
+	if bid >= 0:
+		return t.inside and int(t.act.get("building", -2)) == bid
+	return not t.inside and Vector2(t.pos).distance_to(Vector2(c.pos)) <= CONTACT_R
+
+
+## The person this act was aimed at; proximity is only the fallback for an act that carries no target
+## (an old save, or a direct call from a test).
+static func _resolve_target(c: Citizen, w: World, bid: int) -> Citizen:
+	var t: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+	if t != null and t.alive and (not t.inside or c.inside):
+		return t
+	return _nearby_partner(c, w, bid)
 
 
 static func _nearby_partner(c: Citizen, w: World, bid: int) -> Citizen:

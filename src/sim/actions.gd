@@ -3,13 +3,28 @@ extends RefCounted
 ## Executes actions. Every action has a travel phase (reusable "move to location") and a
 ## "do" phase with conditions, per-tick effects and completion effects.
 
-const NON_INTERRUPTIBLE_DO := ["eat", "buy_food", "eat_out", "seek_job", "help_friend", "steal_food", "restock", "deliver"]
+const NON_INTERRUPTIBLE_DO := ["eat", "buy_food", "eat_out", "seek_job", "help_friend", "steal_food", "restock", "deliver", "attend", "pursue"]
+## A contact act (an outdoor crime) walks to the PERSON it is aimed at instead of to a building.
+## These caps end the chase rather than letting a thief shadow a stranger across the map: the act is
+## cancelled and logged as a miss, never counted as a crime.
+const APPROACH_TICKS := 45
+const APPROACH_MAX_DIST := 26.0
+## An officer is patient: four city hours is enough to cross the map, and a case that still will not
+## close is dropped rather than leaving him walking forever.
+const PURSUIT_TICKS := 240
+const CONTACT_ARRIVE_DIST := 1.5
 
 
 static func is_interruptible(c: Citizen) -> bool:
-	if c.act.is_empty() or str(c.act["phase"]) == "travel":
+	if c.act.is_empty():
 		return true
-	return not (str(c.act["type"]) in NON_INTERRUPTIBLE_DO)
+	var ty := str(c.act.get("type", ""))
+	if ty == "attend" or ty == "pursue":
+		return false        # an escort and a chase are not a whim: they run to their end
+	if str(c.act.get("phase", "")) == "travel":
+		# A half of a pair already walking to the shared venue keeps its appointment.
+		return not bool(c.act.get("committed", false))
+	return not (ty in NON_INTERRUPTIBLE_DO)
 
 
 static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
@@ -17,6 +32,11 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 		"type": str(cand["type"]), "building": int(cand.get("building", -1)), "target": int(cand.get("target", -1)),
 		"phase": "travel", "elapsed": 0, "duration": 0, "started": w.tick, "dest_x": c.pos.x, "dest_y": c.pos.y,
 	}
+	# Keys the act must remember: whether it walks to a person, which crime a chase belongs to, and the
+	# sentence an escorted convict carries to the prison.
+	for k in ["contact", "crime", "case_victim", "sentence"]:
+		if cand.has(k):
+			c.act[k] = cand[k]
 	if str(cand["type"]) == "activity":
 		c.act["aid"] = str(cand.get("aid", ""))
 		c.act["reason"] = str(cand.get("reason", "routine"))
@@ -30,6 +50,10 @@ static func begin(c: Citizen, w: World, cand: Dictionary) -> void:
 		_arrive(c, w)
 		return
 	var route := w.nav.find_path_near(c.pos, dest, 3)
+	if route.is_empty() and str(cand["type"]) == "pursue":
+		# A suspect who is inside a building has no reachable tile of his own: aim wide and let the
+		# chase re-aim on the way, instead of dropping the case silently at the first step.
+		route = w.nav.find_path_near(c.pos, dest, 12)
 	if route.is_empty():
 		_fail(c, w, "no_route")
 		return
@@ -86,6 +110,12 @@ static func _destination(c: Citizen, w: World) -> Vector2i:
 		"help_friend":
 			var o: Citizen = w.citizens.get(int(c.act["target"]))
 			return o.pos if o != null else c.pos
+		"pursue":
+			var suspect: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+			return suspect.pos if (suspect != null and suspect.alive) else c.pos
+		"attend":
+			# A courtroom seat or a cell: the venue door, deterministic (random_spot draws world.rng)
+			return b.door if b != null else c.pos
 		"activity":
 			if int(c.act["building"]) < 0:
 				return w.random_near(c.pos, 12)
@@ -158,6 +188,28 @@ static func _arrive(c: Citizen, w: World) -> void:
 			c.act["duration"] = 3
 		"steal_food":
 			c.act["duration"] = 4
+		"pursue":
+			var chased: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+			var reach := Vector2(chased.pos).distance_to(Vector2(c.pos)) if chased != null else 999.0
+			if reach > CONTACT_ARRIVE_DIST:
+				# The path ended on a stale tile, not on the man: keep running him down instead of
+				# logging an arrest from across the street.
+				c.act["phase"] = "travel"
+				c.state = "moving"
+				c.path = w.nav.find_path(c.pos, chased.pos) if chased != null else []
+				if c.path.is_empty():
+					_fail(c, w, "pursuit_lost_route")
+				return
+			# The cuffs go on the moment he is caught: the 6 ticks are only the beat on screen, so a
+			# culprit who keeps walking cannot slip out of an arrest that already happened. The distance
+			# written into the log is the one at contact, not the one after the beat.
+			c.act["culprit"] = int(c.act.get("target", -1))
+			c.act["catch_dist"] = snappedf(reach, 0.1)
+			c.act["duration"] = 6
+		"attend":
+			# A convict is locked up a few ticks after reaching the prison; a courtroom wait is
+			# open-ended until the trial releases him.
+			c.act["duration"] = 8 if int(c.act.get("sentence", 0)) > 0 else 100000
 		"activity":
 			var adef := Activities.get_def(str(c.act.get("aid", "")))
 			if adef.is_empty():
@@ -169,12 +221,55 @@ static func _arrive(c: Citizen, w: World) -> void:
 			_fail(c, w, "unknown_action")
 			return
 	c.inside = b != null and b.solid_rect.has_area() and b.type != "farm" \
-		and (ty in ["work", "sleep", "buy_food", "eat_out", "seek_job", "deliver"] or (ty == "activity" and int(c.act["building"]) >= 0))
+		and (ty in ["work", "sleep", "buy_food", "eat_out", "seek_job", "deliver", "attend"] or (ty == "activity" and int(c.act["building"]) >= 0))
+
+
+## The person a contact act is aimed at, or null when there is none left - in which case the chase is
+## cancelled and logged (never silently turned into a crime against nobody).
+static func _contact_target(c: Citizen, w: World) -> Citizen:
+	var pursuit := str(c.act.get("type", "")) == "pursue"
+	var cap := PURSUIT_TICKS if pursuit else APPROACH_TICKS
+	if str(c.act.get("phase", "")) != "travel" or not (bool(c.act.get("contact", false)) or pursuit):
+		return null
+	var t: Citizen = w.citizens.get(int(c.act.get("target", -1)))
+	if t == null or not t.alive:
+		_abort_chase(c, w, "target_gone")
+		return null
+	if t.inside and not pursuit:
+		_abort_chase(c, w, "target_entered_building")
+		return null
+	if not pursuit and Vector2(t.pos).distance_to(Vector2(c.pos)) > APPROACH_MAX_DIST:
+		_abort_chase(c, w, "target_far")
+		return null
+	if w.tick - int(c.act.get("started", w.tick)) > cap:
+		_abort_chase(c, w, "target_escaped")
+		return null
+	return t
+
+
+static func _abort_chase(c: Citizen, w: World, reason: String) -> void:
+	w.log_event("activity_event", c.id, "contact_aborted", reason,
+		{"aid": str(c.act.get("aid", c.act.get("type", "")))}, "info")
+	_fail(c, w, reason)
 
 
 static func move_step(c: Citizen, w: World) -> void:
 	var ty := str(c.act.get("type", ""))
 	var dest := Vector2i(int(c.act.get("dest_x", c.pos.x)), int(c.act.get("dest_y", c.pos.y)))
+	# --- an outdoor crime walks to the person it is aimed at, not to the building
+	var chase := _contact_target(c, w)
+	if c.act.is_empty():
+		return              # the chase gave up inside _contact_target
+	if chase != null:
+		if Vector2(chase.pos).distance_to(Vector2(c.pos)) <= CONTACT_ARRIVE_DIST:
+			c.path = []
+			_arrive(c, w)
+			return
+		if w.tick % 6 == 0 and chase.pos != dest:
+			dest = chase.pos
+			c.act["dest_x"] = dest.x
+			c.act["dest_y"] = dest.y
+			c.path = w.nav.find_path(c.pos, dest)
 	if ty == "help_friend":
 		var o: Citizen = w.citizens.get(int(c.act["target"]))
 		if o == null or not o.alive:
@@ -318,9 +413,17 @@ static func _finish(c: Citizen, w: World) -> void:
 			var adef := Activities.get_def(str(c.act.get("aid", "")))
 			if not adef.is_empty():
 				Activities.complete(c, w, adef, int(c.act.get("building", -1)), str(c.act.get("reason", "routine")))
+		"pursue":
+			var culprit: Citizen = w.citizens.get(int(c.act.get("culprit", -1)))
+			if culprit != null and culprit.alive:
+				Society.commit_arrest(c, w, culprit, str(c.act.get("crime", "crime")),
+					int(c.act.get("case_victim", -1)), float(c.act.get("catch_dist", -1.0)))
 		"sleep":
 			Decision.refresh_goal(c, w)
+	var sentence := int(c.act.get("sentence", 0))
 	cancel(c, w)
+	if sentence > 0:
+		Society.begin_sentence(c, w, sentence)   # he really walked there: lock him up now
 
 
 static func _do_eat(c: Citizen, w: World) -> void:
@@ -423,6 +526,8 @@ static func _do_seek_job(c: Citizen, w: World) -> void:
 		reason = "better_offer"
 	elif c.switch_urge > 0.6:
 		threshold = 1.02
+	if Economy.is_civil_service(cur):
+		return              # an officer, a judge or a guard does not walk off the post for a wage
 	if best_v > Economy.offer_value(w, c, cur) * threshold:
 		Economy.change_job(w, c, best, reason)
 

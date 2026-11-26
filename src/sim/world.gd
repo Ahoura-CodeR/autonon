@@ -147,18 +147,46 @@ func has_case(citizen_id: int) -> bool:
 	return false
 
 
-func _process_justice_cases() -> void:
+## Trials used to fire on a dice roll at the day boundary with the courtroom empty. Now the judge is
+## sent to the court on the trial day and the verdict lands only when he and the accused are both
+## inside it, so the sentence is something the camera can actually see.
+func _justice_step() -> void:
+	if justice_cases.is_empty():
+		return
+	var court := first_of_type("court")
+	var judge: Citizen = null
+	for c in citizen_list:
+		if c.alive and c.occupation == "judge" and not Society.jailed(c, self):
+			judge = c
+			break
 	var pending: Array = []
 	for raw in justice_cases:
 		var case_data: Dictionary = raw
-		if int(case_data.get("trial_day", 0)) > day():
-			pending.append(case_data)
-			continue
 		var accused: Citizen = citizens.get(int(case_data.get("suspect", -1)))
 		if accused == null or not accused.alive:
 			continue
-		Society.trial(self, accused, str(case_data.get("crime", "crime")), int(case_data.get("victim", -1)))
+		if int(case_data.get("trial_day", 0)) > day():
+			pending.append(case_data)
+			continue
+		if court == null or judge == null:
+			# A city with no judge or no court still records the verdict, but never on the day of the
+			# arrest: the case waits for its trial day like every other one.
+			Society.trial(self, accused, str(case_data.get("crime", "crime")), int(case_data.get("victim", -1)))
+			continue
+		if not case_data.has("judge_sent"):
+			case_data["judge_sent"] = true
+			Actions.begin(judge, self, {"type": "attend", "building": court.id})
+		# A day late the verdict is recorded anyway: otherwise a suspect who cannot reach the court
+		# (no route, or long gone) would keep the case open forever.
+		if (_in_court(accused, court) and _in_court(judge, court)) or int(case_data.get("trial_day", 0)) < day():
+			Society.trial(self, accused, str(case_data.get("crime", "crime")), int(case_data.get("victim", -1)))
+		else:
+			pending.append(case_data)
 	justice_cases = pending
+
+
+func _in_court(c: Citizen, court: Building) -> bool:
+	return c.inside and int(c.act.get("building", -2)) == court.id
 
 
 func queue_trial(c: Citizen, crime: String, victim_id: int) -> void:
@@ -274,6 +302,7 @@ func tick_once() -> void:
 	for c in citizen_list:
 		if c.alive:
 			Agent.step(c, self)
+	_justice_step()
 	if tick % 5 == 0:
 		Social.venue_step(self)
 	var m := tick % TICKS_PER_DAY
@@ -315,7 +344,6 @@ func _daily() -> void:
 		"avg_money": snappedf(snap["avg_money"], 0.1), "food_total": snappedf(snap["food_total"], 0.1),
 		"starving": snap["starving"], "friendships": snap["friendships"],
 	})
-	_process_justice_cases()
 	counts = {}
 	Economy.service_grants(self)
 	Economy.unlock_stalled(self)

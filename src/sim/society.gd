@@ -24,53 +24,93 @@ static func wealth_class(c: Citizen) -> String:
 
 static func register_crime(w: World, c: Citizen, crime: String, victim: Citizen, reason: String) -> void:
 	var police_present := 0
-	for officer in w.citizen_list:
-		if officer.alive and officer.occupation == "police" and not jailed(officer, w):
-			police_present += 1
+	var officer: Citizen = null
+	var best_d := 1.0e9
+	for o in w.citizen_list:
+		if not o.alive or o.occupation != "police" or jailed(o, w) or o == c:
+			continue
+		police_present += 1
+		var d := Vector2(o.pos).distance_to(Vector2(c.pos))
+		if d < best_d:
+			best_d = d
+			officer = o                 # the call goes to the nearest officer who is free
 	var witness := victim != null
 	var chance := w.drama("arrest_base_chance", 0.12)
 	if witness:
 		chance += w.drama("arrest_witness_bonus", 0.32)
-	chance = clampf(chance + float(police_present) * 0.08, 0.0, 0.9)
-	w.log_event("justice_event", c.id, "crime_reported", reason, {"crime": crime, "witness": witness, "police": police_present, "arrest_chance": snappedf(chance, 0.01)}, "info")
-	if police_present == 0 or w.rng.randf() >= chance:
+	chance = clampf(chance + float(police_present) * 0.04, 0.0, 0.9)
+	w.log_event("justice_event", c.id, "crime_reported", reason, {"crime": crime, "witness": witness, "police": police_present, "arrest_chance": snappedf(chance, 0.01), "victim": victim.id if victim != null else -1}, "info")
+	# The dice only decides whether the crime is REPORTED. The arrest itself is a real chase: the
+	# nearest free officer walks to the culprit and cuffs him on arrival (see commit_arrest).
+	if officer == null or w.rng.randf() >= chance:
 		return
-	c.state = "arrested"
-	c.act = {}
-	c.path = []
-	c.inside = true
+	Actions.begin(officer, w, {"type": "pursue", "target": c.id, "crime": crime,
+		"case_victim": victim.id if victim != null else -1})
+	w.log_event("justice_event", officer.id, "dispatched", "pursue_%s" % crime,
+		{"suspect": c.id, "distance": snappedf(best_d, 0.1)}, "info")
+
+
+## Fires when the dispatched officer really reaches the culprit: the only way into custody.
+static func commit_arrest(officer: Citizen, w: World, culprit: Citizen, crime: String, victim_id: int, catch_dist: float = -1.0) -> void:
 	var court := w.first_of_type("court")
-	var judge_name := "vacant_court"
-	for official in w.citizen_list:
-		if official.alive and official != c and not jailed(official, w) and (official.occupation == "judge" or (official.occupation != "police" and official.age >= 25)):
-			judge_name = official.name
-			if official.occupation == "judge":
-				break
-	w.log_event("justice_event", c.id, "arrested", "police_witnessed_%s" % crime, {"police": police_present, "court": court.name if court != null else "missing"}, "warn")
-	w.queue_trial(c, crime, victim.id if victim != null else -1)
-	w.log_event("justice_event", c.id, "trial_scheduled", "next_day", {"judge": judge_name, "court": court.name if court != null else "missing"}, "info")
+	var d := catch_dist
+	if d < 0.0:
+		d = Vector2(officer.pos).distance_to(Vector2(culprit.pos))
+	w.log_event("justice_event", culprit.id, "arrested", "police_witnessed_%s" % crime,
+		{"police": 1, "officer": officer.name, "distance": snappedf(d, 0.1),
+		"court": court.name if court != null else "missing"}, "warn")
+	w.queue_trial(culprit, crime, victim_id)
+	w.log_event("justice_event", culprit.id, "trial_scheduled", "next_day",
+		{"judge": _judge_name(w, culprit), "court": court.name if court != null else "missing"}, "info")
+	# No freeze in the street and no teleport into a cell: the suspect walks to the court and waits
+	# there for his trial, which is what the camera then sees.
+	culprit.act = {}
+	culprit.path = []
+	if court != null:
+		Actions.begin(culprit, w, {"type": "attend", "building": court.id})
+	else:
+		culprit.state = "arrested"
+		culprit.inside = true
+
+
+## Called when an escorted convict really reaches the prison (Actions._finish, "attend" + sentence).
+static func begin_sentence(c: Citizen, w: World, days: int) -> void:
+	c.jail_until = w.tick + days * World.TICKS_PER_DAY
+	c.state = "jailed"
+	c.inside = true
+	c.next_decide = w.tick
+
+
+## The name the log shows next to a verdict: the real judge when the city employs one, else the most
+## honest free adult - kept for seeds with nobody on the bench.
+static func _judge_name(w: World, accused: Citizen) -> String:
+	for o in w.citizen_list:
+		if o.alive and o != accused and not jailed(o, w) and o.occupation == "judge":
+			return o.name
+	var fallback := _judge(w, accused)
+	return fallback.name if fallback != null else "vacant_court"
 
 
 static func trial(w: World, c: Citizen, crime: String, victim_id: int) -> void:
 	var score := w.rng.randf()
 	if victim_id >= 0 and w.citizens.has(victim_id):
 		score += 0.2
-	var judge_name := "vacant_court"
-	for official in w.citizen_list:
-		if official.alive and official != c and not jailed(official, w) and (official.occupation == "judge" or (official.occupation != "police" and official.age >= 25)):
-			judge_name = official.name
-			if official.occupation == "judge":
-				break
+	var judge_name := _judge_name(w, c)
 	var guilty := score >= 0.25
 	var victim_name := ""
 	if w.citizens.has(victim_id):
 		victim_name = (w.citizens[victim_id] as Citizen).name
 	w.log_event("justice_event", c.id, "trial_verdict", "evidence_%s" % crime, {"verdict": "guilty" if guilty else "not_guilty", "judge": judge_name, "victim": victim_name}, "warn" if guilty else "info")
+	var court := w.first_of_type("court")
+	if court != null:
+		# The judge's attendance ends with the verdict, or he would stand in the court forever.
+		for o in w.citizen_list:
+			if o != c and str(o.act.get("type", "")) == "attend" and int(o.act.get("building", -1)) == court.id:
+				Actions.cancel(o, w)
 	if guilty:
 		commit_sentence(w, c, crime)
 	else:
-		c.state = "idle"
-		c.inside = false
+		Actions.cancel(c, w)
 		c.next_decide = w.tick
 		w.count("acquittals")
 		w.log_event("justice_event", c.id, "released", "not_guilty", {"crime": crime}, "info")
@@ -95,12 +135,14 @@ static func commit_sentence(w: World, c: Citizen, crime: String) -> void:
 	var hall := w.first_of_type("townhall")
 	if hall != null:
 		hall.cash += fine
-	c.jail_until = w.tick + days * World.TICKS_PER_DAY
+	# No teleport into a cell: the convict walks to the prison and is locked up when he gets there
+	# (Actions._finish -> begin_sentence).
 	c.act = {}
 	c.path = []
-	c.state = "jailed"
-	c.inside = true
-	c.pos = prison.door
+	c.inside = false
+	Actions.begin(c, w, {"type": "attend", "building": prison.id, "sentence": days})
+	if str(c.act.get("type", "")) != "attend":
+		begin_sentence(c, w, days)      # no route to the prison: serve the sentence anyway
 	c.add_memory(w.tick, "jailed", -1, prison.id, -1.0, 0.9, w.mem_cap())
 	w.count("arrests")
 	w.log_event("justice_event", c.id, "sentenced", "convicted_%s" % crime, {"days": days, "fine": snappedf(fine, 0.1), "prison": prison.name}, "warn")

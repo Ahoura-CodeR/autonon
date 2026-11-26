@@ -158,8 +158,19 @@ static func change_job(w: World, c: Citizen, nb: Building, reason: String) -> vo
 		"old_wage": snappedf(old_wage, 0.01), "new_wage": snappedf(nb.wage_rate, 0.01)})
 
 
+## Civil service keeps its staff. A city that fires its police and its judge can never film an arrest
+## or a trial again: crimes keep being logged and nobody ever answers them.
+const CIVIL_SERVICE := ["police", "court", "prison"]
+
+
+static func is_civil_service(b: Building) -> bool:
+	return b != null and b.type in CIVIL_SERVICE
+
+
 static func layoff_one(w: World, b: Building, reason: String) -> void:
 	if b.employees.is_empty():
+		return
+	if is_civil_service(b):
 		return
 	var victim: Citizen = null
 	for eid in b.employees:
