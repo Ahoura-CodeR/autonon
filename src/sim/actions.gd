@@ -210,6 +210,10 @@ static func _arrive(c: Citizen, w: World) -> void:
 			# written into the log is the one at contact, not the one after the beat.
 			c.act["culprit"] = int(c.act.get("target", -1))
 			c.act["catch_dist"] = snappedf(reach, 0.1)
+			# Committed here, at the contact tick: the log and the caption then fire on the frame where
+			# the officer really has his hand on the man, not six ticks later when he may look far away.
+			Society.commit_arrest(c, w, chased, str(c.act.get("crime", "crime")),
+				int(c.act.get("case_victim", -1)), snappedf(reach, 0.1))
 			c.act["duration"] = 6
 		"attend":
 			# A convict is locked up a few ticks after reaching the prison; a courtroom wait is
@@ -463,10 +467,7 @@ static func _finish(c: Citizen, w: World) -> void:
 			if not adef.is_empty():
 				Activities.complete(c, w, adef, int(c.act.get("building", -1)), str(c.act.get("reason", "routine")))
 		"pursue":
-			var culprit: Citizen = w.citizens.get(int(c.act.get("culprit", -1)))
-			if culprit != null and culprit.alive:
-				Society.commit_arrest(c, w, culprit, str(c.act.get("crime", "crime")),
-					int(c.act.get("case_victim", -1)), float(c.act.get("catch_dist", -1.0)))
+			pass        # the arrest was committed on contact; these ticks are only the beat on screen
 		"sleep":
 			Decision.refresh_goal(c, w)
 	var sentence := int(c.act.get("sentence", 0))
