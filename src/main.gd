@@ -100,16 +100,17 @@ func _apply_profile(w: World) -> void:
 		profile = ""
 
 
-## --start-day=N --start-hour=H: run the simulation forward with nothing drawn, so one segment can be
+## --start-day=N --start-hour=H [--start-minute=M]: run the simulation forward with nothing drawn, so one segment can be
 ## recorded from that moment instead of from day 1. The ticks are exactly the ones a full take would
 ## have run, so the city is identical; only the frames before it are missing. Runs before the view is
 ## attached, so the skipped events never reach the actors, director or HUD.
 func _skip_to_start(w: World) -> void:
 	var day := int(_args.get("start-day", "0"))
 	var hour := int(_args.get("start-hour", "0"))
+	var minute := clampi(int(_args.get("start-minute", "0")), 0, 59)
 	# A city day starts at sim.start_minute (06:00), not at tick 0, and day() counts from there.
 	var start_min := int(w.cfg["sim"].get("start_minute", 0))
-	var offset := posmod(clampi(hour, 0, 23) * 60 - start_min, World.TICKS_PER_DAY)
+	var offset := posmod(clampi(hour, 0, 23) * 60 + minute - start_min, World.TICKS_PER_DAY)
 	var ticks := maxi(0, day - 1) * World.TICKS_PER_DAY + offset
 	if ticks <= 0:
 		return

@@ -627,3 +627,4 @@ static func _do_steal(c: Citizen, w: World, b: Building) -> void:
 		c.inv[item] = int(c.inv.get(item, 0)) + 2
 		w.count("thefts")
 		w.log_event("emergency_response", c.id, "took_food_unpaid", "starvation", {"place": b.name, "item": item}, "warn")
+
